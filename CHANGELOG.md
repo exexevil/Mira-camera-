@@ -17,23 +17,93 @@ All notable changes to **MIRA Camera** will be documented in this file.
 
 ### Added
 - **Adaptive Hardware, Thermal, Memory & Scheduling Core**
-  - Added honest runtime HardwareCapabilityInspector (ABI, CPU cores, RAM/heap budget, GLES/Vulkan flags; no chipset-name NPU guesses).
-  - Added ThermalAndMemoryMonitor (API 29+ thermal status listener, API 30+ rate-limited getThermalHeadroom ≥ 3.5s using official 0.0=cool, 1.0=limit semantics, Battery Saver broadcast receiver, and ComponentCallbacks2.onTrimMemory integration).
-  - Added bounded P0–P4 AIScheduler keeping camera capture saving (P0) unblocked from heavy background AI (P3) and PDF/export tasks (P4), always rethrowing CancellationException.
-  - Added local-only CrashDiagnostics ring buffer and API 30+ ApplicationExitInfo inspection surfaced in Settings.
+  - Added honest runtime `HardwareCapabilityInspector` (ABI, CPU cores, RAM/heap budget, GLES/Vulkan flags; no chipset-name NPU guesses).
+  - Added `ThermalAndMemoryMonitor` (API 29+ thermal status listener, API 30+ rate-limited `getThermalHeadroom` ≥ 3.5s using official `0.0=cool, 1.0=limit` semantics, Battery Saver broadcast receiver, and `ComponentCallbacks2.onTrimMemory` integration).
+  - Added bounded P0–P4 `AIScheduler` keeping camera capture saving (`P0`) unblocked from heavy background AI (`P3`) and PDF/export tasks (`P4`), always rethrowing `CancellationException`.
+  - Added local-only `CrashDiagnostics` ring buffer and API 30+ `ApplicationExitInfo` inspection surfaced in Settings.
 - **Integrated Offline Document Scanner, PDF Suite & Bundled Latin OCR**
-  - Added Room v2 (DocumentEntity, DocumentPageEntity with CASCADE FK + index) and non-destructive MIGRATION_1_2.
-  - Added DocumentProcessor with boundary detection, Matrix.setPolyToPoly perspective warp, 7 ink/handwriting-safe document filters, rotation, multi-page PdfDocument export (Documents/MIRA), PdfRenderer viewer, page-to-JPEG extraction, and PDF merge.
-  - Added bundled offline ML Kit Latin OCR (com.google.mlkit:text-recognition:16.0.1). **Latin script only** — Bengali OCR is not bundled and is explicitly noted in UI, Settings, and docs.
-  - Added DocumentScannerScreen (live CameraX preview, quad overlay, stability-gated auto-capture, manual capture, Photo Picker import, filter strip, manual 4-corner editor, OCR & PDF export modals).
+  - Added Room v2 (`DocumentEntity`, `DocumentPageEntity` with CASCADE FK + index) and non-destructive `MIGRATION_1_2`.
+  - Added `DocumentProcessor` with boundary detection, `Matrix.setPolyToPoly` perspective warp, 7 ink/handwriting-safe document filters, rotation, multi-page `PdfDocument` export (`Documents/MIRA`), `PdfRenderer` viewer, page-to-JPEG extraction, and PDF merge.
+  - Added bundled offline ML Kit Latin OCR (`com.google.mlkit:text-recognition:16.0.1`). **Latin script only** — Bengali OCR is not bundled and is explicitly noted in UI, Settings, and docs.
+  - Added `DocumentScannerScreen` (live CameraX preview, quad overlay, stability-gated auto-capture, manual capture, Photo Picker import, filter strip, manual 4-corner editor, OCR & PDF export modals) and `PdfViewerDialog`.
 - **Upgraded Gallery & 11-Category Settings**
-  - Added Documents tab in Gallery (DocumentsGallerySection) with zero-permission SAF OpenMultipleDocuments PDF import, search, rename, favourite, share, delete, and merge.
-  - Reorganized Settings into 11 clean categories with live hardware, thermal headroom, heap, scheduler, OCR script, and ApplicationExitInfo diagnostics.
+  - Added **Documents** tab in Gallery (`DocumentsGallerySection`) with zero-permission SAF `OpenMultipleDocuments` PDF import, search, rename, favourite, share, delete, and merge.
+  - Reorganized Settings into 11 clean categories with live hardware, thermal headroom, heap, scheduler, OCR script, and `ApplicationExitInfo` diagnostics.
 
 ### Changed & Fixed
-- Fixed potential null ProcessCameraProvider cast crash in CameraEngine.ensureInitialized() and cleared ImageAnalysis analyzer on release.
-- Removed android:largeHeap="true" and configured a bounded Coil ImageLoader (18% heap memory cache, 64 MB disk cache) trimmed under memory pressure.
-- Switched capture defaults to full original quality (jpegQuality = 100, ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY with safe fallback, and raw JPEG byte copy bypassing unnecessary recompression for untouched natural_pure captures).
-- Added memory-bounded MiraAIEngine.applyFullResStripsSync(...) fallback so post-capture AI preserves exact width × height even on 2–3 GB RAM devices.
-- Eliminated O(N²) indexOf lookup in GalleryScreen using a precomputed uriToIndex map.
-- Rewrote MediaViewerScreen with URI-keyed HorizontalPager, clean 1× swipe vs zoomed pan vs pull-down dismiss gesture handling, zoom reset per page, lifecycle-safe VideoView with off-screen/background pause, stopPlayback() disposal, error listener, scrub slider, and Original vs AI Enhanced badge.
+- Fixed potential `null as ProcessCameraProvider` cast crash in `CameraEngine.ensureInitialized()` and cleared `ImageAnalysis` analyzer on release.
+- Removed `android:largeHeap="true"` and configured a bounded Coil `ImageLoader` (`18%` heap memory cache, `64 MB` disk cache) trimmed under memory pressure.
+- Switched capture defaults to full original quality (`jpegQuality = 100`, `ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY` with safe fallback, and raw JPEG byte copy bypassing unnecessary recompression for untouched `natural_pure` captures).
+- Added memory-bounded `MiraAIEngine.applyFullResStripsSync(...)` fallback so post-capture AI preserves exact original `width × height` even on 2–3 GB RAM devices.
+- Eliminated `O(N²)` `indexOf` lookup in `GalleryScreen` using a precomputed `uriToIndex` map.
+- Rewrote `MediaViewerScreen` with URI-keyed `HorizontalPager`, clean `1×` swipe vs zoomed pan vs pull-down dismiss gesture handling, zoom reset per page, lifecycle-safe `VideoView` with off-screen/background pause, `stopPlayback()` disposal, error listener, scrub slider, and Original vs AI Enhanced badge.
+
+## [1.2.0] - 2026-12-21
+
+### Added
+- **MIRA Smart AI — 100% On-Device Computational Photography Engine (`com.example.ai`)**
+  - Added bundled offline ML Kit dependencies: `segmentation-selfie:16.0.0-beta6`, `image-labeling:17.0.9`, and `object-detection:17.0.2` (reusing existing `face-detection:16.1.7`), requiring zero internet, cloud uploads, or Play Services dynamic downloads.
+  - Added `ImageAnalysisMath` with pixel luminance/color/noise/edge stats, `O(W·H)` Fast Guided Filter, edge-preserving bilateral filter, multi-pass separable bokeh blur, and chroma/luma denoising.
+  - Added hybrid `SceneClassifier` covering Portrait, Group Portrait, Pet/Animal, Nature/Landscape, Architecture, Food, Product/Object, Indoor, Night/Low-Light, and General scenes plus lightweight live viewfinder hints.
+  - Added `PortraitEnhancementEngine` with face-aware exposure/backlit/highlight/WB recovery, texture-preserving bilateral skin evening, optional **Natural Blemish Cleanup** with eye/brow/lip exclusion and freckle/mole preservation, and per-face selection in group photos (no identity recognition or shape warping).
+  - Added `SubjectSegmentationEngine` & `BackgroundBlurEngine` separating human ML segmentation from non-human object color-guided matting, with automatic skip rules for landscapes, architecture, wide groups, and low-confidence scenes.
+  - Added restrained single-image `SceneEnhancementEngines` for Auto Lighting, Nature, Architecture, Food/Product, Indoor, and Low-Light recovery.
+- **Camera, Settings & Editor AI Integration**
+  - Non-blocking post-capture AI background worker saving `MIRA_AI_*.jpg` alongside untouched original `MIRA_*.jpg`, with sleek live AI Scene Pill inside the clipped viewfinder frame and quick `AI` mode chip.
+  - Dedicated **MIRA SMART AI (ON-DEVICE)** Settings section with live toggles, mode/blur/quality selectors, battery-saving mode, and bundled model availability status.
+  - Added **AI** tab (`EditorAiWorkbenchPanel`) in the non-destructive Photo Editor with one-tap quick actions, face selector chips, blur presets, sliders, undo/redo, original compare, and backward-compatible JSON persistence in Room.
+- **Tests**
+  - Added pure JVM unit tests for `ImageAnalysisMath`, `FastGuidedFilter`, `SceneClassifier`, blur skip rules, and `AutoLighting`, plus Robolectric tests for legacy/AI `EditRecipe` JSON round-trips and non-mutating `MiraAIEngine` processing.
+
+## [1.1.0] - 2026-12-21
+
+### Added
+- **Real-Time Offline Face Tracking**
+  - Bundled ML Kit Face Detection (`16.1.7`, `PERFORMANCE_MODE_FAST`, tracking IDs enabled, atomic backpressure, throttled ~110ms) with zero cloud dependency.
+  - Pure `CoordinateMapper` handling `cropRect`, 0/90/180/270 rotation, front-camera mirroring, and `FILL_CENTER` viewport cropping.
+  - `FaceBoxSmoother` with adaptive EMA smoothing and 380ms stale-face expiration.
+  - Clean thin amber rounded rectangular outlines (`FaceTrackingOverlay`) with transparent interior and zero clutter, plus optional throttled **Face-Priority Focus** (default OFF).
+- **Verified Capture Timestamp & Optional GPS EXIF**
+  - Writes and re-reads/verifies `DateTimeOriginal`, `DateTimeDigitized`, `DateTime`, and local timezone offsets (`OffsetTimeOriginal`/`Digitized`/`Time`) directly inside saved JPEG files.
+  - Added zero-bloat foreground-only `LocationHelper` using Android `LocationManager` (`FUSED_PROVIDER` on API 31+, GPS, Network) with 5-minute freshness and 500m accuracy gates; **Save Photo Location** defaults **OFF** and never requests background location.
+  - Upgraded Gallery EXIF bottom sheet to show separate Capture Date, Capture Time (with UTC offset), Format, Dimensions, real GPS coordinates, altitude, GPS timestamp, and an **Open Location in Maps** button shown strictly when real GPS metadata exists.
+- **Unit & Robolectric Coverage**
+  - Added tests for `CoordinateMapper`, `FaceBoxSmoother`, `LocationHelper` freshness & status, `ImageExportHelper` EXIF timestamp/display formatters, and aspect-ratio bitmap cropping.
+
+### Changed
+- **True `#000000` Aspect-Ratio Framing & Camera Engine**
+  - Upgraded `CameraEngine` to bind via `UseCaseGroup` + `ViewPort` matching the selected aspect ratio (`4:3`, `16:9`, `1:1`, sensor-native `Full`) and center-crops saved photos to match the visible frame.
+  - Rebuilt `CameraScreen` with pure `#000000` unused margins and `Modifier.clipToBounds()` on the exact preview frame so all overlays (grid, horizon, peaking, zebra, face boxes, histogram, focus reticle, shutter flash) remain strictly inside the frame.
+  - Floating filter drawer and Pro panel overlay the bottom edge without resizing `PreviewView`.
+  - Replaced redundant `Aspect Ratio Guide` with `Face Tracking` (`FACES` chip in Quick Tools) and `Face-Priority Focus`.
+- **Genuine Telemetry**
+  - Replaced shifted-channel histogram with genuine ITU-R BT.601 integer `YUV_420_888` -> **RGB • Y** histogram, aligned peaking/zebra points via `CoordinateMapper`, and removed wasteful 1x1 bitmap allocation.
+  - Added `nativeSensorAspectMajor` and `supportsVideoStabilization` detection in `CameraCapabilities`.
+  - Safe bitmap recycling in `CameraScreen` filter thumbnail sampling loop and `CameraEngine.capturePhoto`.
+
+## [1.0.0] - 2026-12-21
+
+### Added
+- **Project Foundation & Design System**
+  - Luxury dark graphite glassmorphic Material 3 theme with warm amber brass accent.
+  - Bundled local fonts: Space Grotesk, Plus Jakarta Sans, and JetBrains Mono.
+  - Custom adaptive aperture launcher icon and native splash screen.
+- **Camera Engine (CameraX 1.6.2 + Camera2Interop)**
+  - Live viewfinder, front/rear switching, flash/torch, zoom, EV, aspect ratio, self-timer, burst capture, and volume-button shutter/zoom.
+  - Hardware-capability-aware Pro controls: ISO, shutter speed, EV, white balance, manual focus, AE/AF lock, JPEG/PNG/HEIF/RAW+JPEG detection.
+  - Optional vendor Extensions support for Portrait/Bokeh, Night, and HDR modes.
+  - Real-time overlays: luminance histogram, focus peaking, zebra exposure warnings, rule-of-thirds / square / golden-ratio grids, accelerometer horizon level, and aspect guide.
+  - Video recording with supported resolution detection, recording timer, pause/resume, and runtime microphone handling.
+- **Live Filter Engine**
+  - 28 original optical filter presets organized across 10 categories (Natural, Warm, Cool, Film, Cinematic, Vintage, Soft, B&W, Portrait, Artistic).
+  - Real-time GPU preview on Android 12+, unified export matrix pipeline, snap-fling carousel, favourites, and intensity slider.
+- **Built-in Gallery**
+  - Scoped MediaStore timeline with date grouping, Grid/Masonry layouts, pinch-to-resize columns, albums, tabs, search, sort, multi-selection, and Android Photo Picker import.
+  - Full-screen viewer with pager swipe, pinch/double-tap zoom, swipe-down dismiss, inline MP4 playback, EXIF info sheet, share, favourite, delete confirmation, and Edit launch.
+- **Non-Destructive Photo Editor**
+  - Crop/rotate/flip/straighten, Light, Color, 8-channel HSL, 5-point Tone Curve, Vignette, Grain, Sharpening, Fade, Clarity, Split-Tone grading, and integrated filter presets.
+  - Undo/redo, press-and-hold original comparison, Room recipe persistence, custom filter preset saver, export copy dialog with GPS stripping, and share.
+- **Settings, Privacy & CI/CD**
+  - DataStore-persisted customization across camera, overlays, filters, gallery, editor, gestures, haptics, and privacy.
+  - Fully offline, zero-account architecture.
+  - Automatic GitHub Actions Debug APK workflow (`.github/workflows/android-debug.yml`) with unit tests, lint, APK verification, `BUILD_INFO.txt`, and job summary.
