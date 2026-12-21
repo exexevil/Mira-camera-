@@ -1,157 +1,159 @@
 <div align="center">
 
-<img src="docs/assets/screenshots/hero-alpine-dusk.jpg" alt="MIRA Camera — illustrative alpine landscape banner" width="100%">
+<img src="docs/assets/screenshots/readme-hero.jpg" alt="MIRA Camera — editorial mountain landscape banner" width="100%">
 
 # MIRA Camera
 
-### Capture more. Create better.
+### A more considered way to capture.
 
-A privacy-first Android photography workspace for camera controls, on-device AI, creative filters, a built-in gallery, photo editing and document scanning.
+A privacy-first Android photography workspace for capture, on-device intelligence, creative editing, gallery management and document scanning.
 
-[**Open the website ↗**](https://exexevil.github.io/Mira-camera-/) · [**Explore Android builds ↗**](https://github.com/exexevil/Mira-camera-/actions/workflows/android-debug.yml) · [**View source ↗**](https://github.com/exexevil/Mira-camera-)
+[**Open the website ↗**](https://exexevil.github.io/Mira-camera-/) · [**Explore Android builds ↗**](https://github.com/exexevil/Mira-camera-/actions/workflows/android-debug.yml) · [**Browse the source ↗**](https://github.com/exexevil/Mira-camera-)
 
 [![MIRA Camera Debug APK](https://github.com/exexevil/Mira-camera-/actions/workflows/android-debug.yml/badge.svg)](https://github.com/exexevil/Mira-camera-/actions/workflows/android-debug.yml)
-[![Website](https://img.shields.io/badge/Website-MIRA%20Camera-d5ae72?style=flat-square)](https://exexevil.github.io/Mira-camera-/)
+[![Website](https://img.shields.io/badge/Website-Live%20preview-31483a?style=flat-square)](https://exexevil.github.io/Mira-camera-/)
+[![Version](https://img.shields.io/badge/Version-1.3.0-c8a778?style=flat-square)](https://github.com/exexevil/Mira-camera-/blob/main/CHANGELOG.md)
+[![Minimum SDK](https://img.shields.io/badge/Minimum%20SDK-24-77836f?style=flat-square)](https://github.com/exexevil/Mira-camera-/blob/main/app/build.gradle.kts)
 
 </div>
 
-> **Image note:** The banner and photography showcase are illustrative visuals, not verified MIRA Camera captures. The application screenshots below are genuine images from the app.
+> **Image authenticity:** App-interface images in the sections below are genuine MIRA Camera screenshots from this repository. Scenic and editorial photography assets are illustrative visuals for the project's public presentation; they are not claimed as photographs captured by MIRA or as camera test results.
 
-## Inside MIRA Camera
+---
 
-| Camera · Photo mode | Pro controls | Night mode |
+## The application
+
+MIRA brings the capture-to-finish workflow into one Android application. Its camera engine is built around CameraX and Camera2 interoperability, while the surrounding workspace includes local AI tools, filters, an image editor, a media library and a document scanner.
+
+| Camera · Photo | Pro controls | Night mode |
 |:--:|:--:|:--:|
-| <img src="docs/assets/screenshots/mira-camera-photo.png" alt="Actual MIRA Camera photo mode" width="190"> | <img src="docs/assets/screenshots/mira-camera-pro.png" alt="Actual MIRA Camera Pro control panel" width="190"> | <img src="docs/assets/screenshots/mira-camera-night.png" alt="Actual MIRA Camera night mode" width="190"> |
+| <img src="docs/assets/screenshots/mira-camera-photo.png" alt="Genuine MIRA Camera photo mode interface" width="190"> | <img src="docs/assets/screenshots/mira-camera-pro.png" alt="Genuine MIRA Camera Pro controls interface" width="190"> | <img src="docs/assets/screenshots/mira-camera-night.png" alt="Genuine MIRA Camera night mode interface" width="190"> |
 
-| Filter browser | Gallery | AI photo editor |
+| Filter library | Gallery | AI editor |
 |:--:|:--:|:--:|
-| <img src="docs/assets/screenshots/mira-camera-filters.png" alt="Actual MIRA Camera filter selection interface" width="190"> | <img src="docs/assets/screenshots/mira-gallery-grid.png" alt="Actual MIRA Camera gallery grid" width="190"> | <img src="docs/assets/screenshots/mira-editor-ai.png" alt="Actual MIRA Camera AI editor interface" width="190"> |
+| <img src="docs/assets/screenshots/mira-camera-filters.png" alt="Genuine MIRA Camera filter selection interface" width="190"> | <img src="docs/assets/screenshots/mira-gallery-grid.png" alt="Genuine MIRA Camera gallery grid" width="190"> | <img src="docs/assets/screenshots/mira-editor-ai.png" alt="Genuine MIRA Camera editor AI workbench" width="190"> |
+
+[View the complete interface gallery on the website ↗](https://exexevil.github.io/Mira-camera-/#screenshots)
 
 ## Photography moodboard
 
-Illustrative photography used for the website's visual atmosphere. These are not presented as verified MIRA Camera captures.
+These images provide visual context for the website's editorial presentation. They are illustrative photography assets, separate from the genuine application screenshots above.
 
-| Landscape | Botanical | Coast |
+| Landscape | Coast | Botanical |
 |:--:|:--:|:--:|
-| <img src="docs/assets/screenshots/misty-mountain-valley.jpg" alt="Misty mountain valley" width="260"> | <img src="docs/assets/screenshots/botanical-bloom.jpg" alt="Botanical flower" width="260"> | <img src="docs/assets/screenshots/coastal-cliffs.jpg" alt="Coastal cliffs" width="260"> |
+| <img src="docs/assets/screenshots/misty-mountain-valley.jpg" alt="Illustrative misty mountain valley" width="260"> | <img src="docs/assets/screenshots/coastal-cliffs.jpg" alt="Illustrative coastal cliffs above open water" width="260"> | <img src="docs/assets/screenshots/botanical-bloom.jpg" alt="Illustrative botanical flowers" width="260"> |
 
-| City at night | Waterfall | Macro detail |
+| Waterfall | City at night | Macro nature |
 |:--:|:--:|:--:|
-| <img src="docs/assets/screenshots/urban-night-rain.jpg" alt="Rainy city at night" width="260"> | <img src="docs/assets/screenshots/dramatic-waterfall.jpg" alt="Waterfall in a rocky gorge" width="260"> | <img src="docs/assets/screenshots/macro-fern-dew.jpg" alt="Dew on a fern leaf" width="260"> |
+| <img src="docs/assets/screenshots/dramatic-waterfall.jpg" alt="Illustrative waterfall in a green gorge" width="260"> | <img src="docs/assets/screenshots/urban-night-rain.jpg" alt="Illustrative rainy city street at night" width="260"> | <img src="docs/assets/screenshots/macro-fern-dew.jpg" alt="Illustrative fern leaf with dew" width="260"> |
 
 ---
 
-**MIRA Camera** is a privacy-first, luxury dark Android camera application crafted in **Kotlin** and **Jetpack Compose**, combining a genuine **CameraX 1.6.2 + Camera2Interop** photography engine, **28 real-time optical filters**, a **built-in Gallery**, and a **non-destructive Photo Editor** — engineered to remain smooth even on mid-range and entry-level Android 13 devices.
+## Features
 
----
+### Camera engine
+- CameraX **1.6.2** with Camera2 interoperability, UseCaseGroup and ViewPort framing.
+- Photo and video capture, front/rear camera switching, zoom, exposure compensation, flash/torch, aspect ratios, self-timer and burst capture.
+- Hardware-aware Pro settings: ISO, shutter speed, white balance, manual focus, AE/AF lock and supported output formats.
+- Camera overlays and tools including luminance histogram, focus peaking, zebra exposure warnings, composition grids and horizon level.
+- Vendor Portrait/Bokeh, Night and HDR extensions appear only when the device exposes support.
 
-## Major Features
+### MIRA Smart AI
+- Bundled, on-device ML Kit models for face detection, segmentation, image labelling and object detection.
+- Scene-aware image analysis for portraits, groups, pets, nature, architecture, food, indoor scenes and low-light images.
+- Portrait enhancement, optional natural blemish cleanup, subject segmentation, background blur and restrained scene-aware lighting adjustments.
+- AI processing is local; it is not a cloud generative-image service.
 
-### Camera Engine
-- **Live CameraX 1.6.2 Viewfinder** with `UseCaseGroup` + `ViewPort` framing, pure `#000000` black letterboxing around `4:3`, `16:9`, `1:1`, and sensor-native `Full` aspect ratios, and all overlays clipped strictly inside the preview frame.
-- **Real-Time Offline Face Tracking**: Bundled **ML Kit Face Detection (`16.1.7`)** renders clean thin yellow/amber rounded rectangular outlines with adaptive EMA smoothing, rotation/mirroring/crop coordinate mapping, and optional throttled face-priority AE/AF metering.
-- **Shooting Modes**: Photo, Video, Portrait/Bokeh (vendor extension when available), Night (vendor extension when available), HDR (vendor extension when available), and Pro.
-- **Genuine Hardware-Gated Pro Controls**: ISO, shutter speed, exposure compensation (EV), white balance presets, manual focus distance, AE/AF lock, JPEG/PNG/HEIF/RAW+JPEG format detection based on real `CameraCharacteristics`.
-- **Optical Viewfinder Tools**: Live **RGB • Y** histogram computed via ITU-R BT.601 YUV conversion, focus peaking edge overlay, zebra highlight clipping warnings, rule-of-thirds / square / golden-ratio grids, and accelerometer horizon level with auto-level highlight.
-- **Video Recording**: Supported resolution detection (`SD`/`HD`/`FHD`/`UHD 4K`), video stabilization detection when supported by the sensor, recording timer and tally badge, pause/resume, optional audio recording, and flash/torch support.
-- **Capture Extras**: Self-timer (`3s`/`5s`/`10s`), hold-shutter burst capture, aspect ratio switching with matching capture crop, genuine EXIF capture timestamps + timezone offsets, optional foreground GPS tagging (OFF by default), and hardware volume-button shutter/zoom.
+### Creative filters and photo editor
+- **28 filter presets** across **10 categories**, with adjustable intensity and a consistent preview/export pipeline.
+- Non-destructive editor with crop, rotate, flip, straighten, exposure, brightness, contrast, highlights, shadows, colour, 8-channel HSL, tone curves and effects.
+- Undo/redo, original-image comparison, saved edit recipes and export options.
 
-### MIRA Smart AI (100% On-Device & Offline)
-- **Zero Cloud, Zero Uploads, Zero Biometric Identity**: All scene analysis, face diagnostics, segmentation, and enhancement run locally using bundled ML Kit models and pure-Kotlin computational photography — no internet permission, no accounts, and no Play Services dynamic downloads required.
-- **Hybrid Scene Recognition**: Combines bundled **ML Kit Image Labeling (`17.0.9`)**, face count, object detection, and real photometric statistics to distinguish **Human Portrait, Group Portrait, Pet / Animal, Nature & Landscape, Architecture, Food, Product / Object, Indoor, Night / Low-Light**, and **General** scenes.
-- **Intelligent Portrait Enhancement**: Reuses bundled **ML Kit Face Detection (`16.1.7`)** for backlit/shadow/highlight recovery, gentle edge-preserving bilateral skin evening (retaining micro-texture), optional **Natural Blemish Cleanup** with eye/brow/lip exclusion and a freckle/mole preservation slider, and per-face selection in group photos. Never alters facial shape or identity.
-- **Responsible Subject Segmentation & Bokeh**: Uses bundled **ML Kit Selfie Segmentation (`16.0.0-beta6`)** strictly for human subjects, and **ML Kit Object Detection (`17.0.2`)** + border-background color-likelihood matting refined with an `O(W·H)` **Fast Guided Filter** for pets/objects. Automatically skips blur on landscapes, architecture, wide groups, and low-confidence masks.
-- **Scene-Aware Auto Lighting & Enhancement**: Restrained single-image engines for Auto Lighting, Nature (foliage/sky/haze), Architecture (realistic tones & crisp lines), Indoor/Food/Product, and Low-Light (chroma/luma denoising while preserving night mood).
-- **Non-Blocking Post-Capture Workflow**: The shutter never waits for AI. Original `MIRA_*.jpg` is saved first; optional background processing saves an enhanced `MIRA_AI_*.jpg` copy alongside it with full EXIF preserved.
-- **Dedicated Settings & Editor AI Tab**: Full controls (`Automatic`, `Natural`, `Subtle`, `Strong`, `Off`, `Fast`/`Balanced`/`High` quality, battery-saving mode) plus one-tap **AI Quick Actions** and sliders inside the non-destructive Photo Editor.
+### Gallery and documents
+- MediaStore-based photo and video library with date grouping, grid/masonry layouts, albums, favourites, search, sort and multi-selection.
+- Full-screen media viewer with swipe navigation, pinch/double-tap zoom, EXIF details, sharing and editing entry points.
+- Built-in document scanner with page-boundary detection, manual corner adjustment, perspective correction and seven document filters.
+- Multi-page PDF export, PDF viewing and merging, page-to-image extraction, and bundled offline **Latin-script OCR**.
 
-### Live Filter Engine (28 Presets, 10 Categories)
-- Categories: **Natural, Warm, Cool, Film, Cinematic, Vintage, Soft, Black & White, Portrait, Artistic** (plus **All** and **Saved** favourites).
-- Real-time GPU preview on Android 12+ via `RenderEffect.createColorFilterEffect` (with lightweight fallback tint on older APIs).
-- Unified `FilterProcessor` matrix math shared between preview thumbnails, camera capture output, and the photo editor.
-- Smooth snap-fling horizontal filter carousel, intensity slider, favourite filter saving, and custom preset creation.
+### Gestures and settings
+- Touch-driven camera zoom/focus/exposure controls, gallery density and viewer gestures, and editor zoom/pan.
+- Persistent settings for camera, overlays, filters, gallery, editor, AI, gestures, haptics, privacy and diagnostics.
 
-### Built-in Gallery
-- Local `MediaStore` timeline grouped by date (`Today`, `Yesterday`, month/year).
-- Tabs: **All, Photos, Videos, Albums, Favourites, Recent, Edited**.
-- Grid & Masonry layout toggle, pinch-to-change column density (2–5 cols), search, sort (`Newest`, `Oldest`, `Largest`, `Name`), and long-press multi-selection.
-- Zero-permission **Android Photo Picker** import support alongside scoped Android 13/14+ media permissions.
-- Full-screen viewer with `HorizontalPager` swipe, pinch-to-zoom, double-tap zoom, swipe-down dismiss, inline MP4 video playback, EXIF info bottom sheet, share, favourite, delete confirmation, and one-tap **Edit**.
+## Privacy and compatibility
 
-### Non-Destructive Photo Editor
-- **Crop & Transform**: Free / Original / `1:1` / `4:3` / `3:2` / `16:9` / `4:5` presets, 90° rotate, horizontal/vertical flip, and straighten slider.
-- **Light**: Exposure, Brightness, Contrast, Highlights, Shadows, Whites, Blacks.
-- **Color**: Saturation, Vibrance, Temperature, Tint, Hue, and per-channel **HSL** adjustments (8 color bands).
-- **Tone Curve**: 5-point smooth spline curve editor with live curve visualization.
-- **Effects**: Vignette, Film Grain, Sharpening, Fade, Clarity, and Shadow/Highlight split-tone color grading.
-- **Integrated Filters**: Same 28 MIRA presets + saved custom presets + adjustable intensity.
-- **Studio Workflow**: Undo/Redo stack, press-and-hold **Original** comparison, non-destructive Room recipe persistence, save custom preset, export copy with resolution/quality/format selection, optional GPS stripping, and share.
+- No account is required for the core camera workflow.
+- The bundled AI models are designed to process images on-device.
+- Photo-location metadata is optional and disabled by default; location is foreground-only when enabled.
+- The declared minimum Android version is **Android 7.0 / API 24**. Camera controls and vendor extensions vary by device hardware.
+- The bundled OCR model recognises **Latin script**. Bengali OCR is not included.
+- Physical-device testing is not claimed by the cloud build workflow. Validate camera HAL behaviour and thermals on the target phone before relying on device-specific controls.
 
-### Finger-Following Gesture System
-- **Camera**: Pinch to zoom, tap to focus, long-press AE/AF lock, double-tap zoom reset, vertical drag exposure rail, vertical drag zoom strip, horizontal swipe mode switching, hold shutter for burst, swipe up on thumbnail to open Gallery.
-- **Gallery**: Pinch to adjust grid density, swipe between photos, long-press multi-select, swipe down to dismiss viewer.
-- **Editor**: Pinch to zoom & pan, double-tap reset, immediate slider feedback, press-and-hold before/after comparison.
+## Technology
 
----
+| Area | Implementation |
+|---|---|
+| Language / UI | Kotlin, Jetpack Compose, Material 3 |
+| Camera | AndroidX CameraX 1.6.2, Camera2Interop |
+| On-device ML | ML Kit Face Detection, Selfie Segmentation, Image Labelling, Object Detection |
+| Persistence | Room, DataStore Preferences |
+| Media | MediaStore, Coil, ExifInterface |
+| Documents | CameraX capture, perspective correction, PdfDocument, PdfRenderer, ML Kit Latin OCR |
+| Navigation | Navigation Compose |
 
-## Architecture & Tech Stack
-- **Language**: Kotlin
-- **UI**: Jetpack Compose + Material 3 + custom dark graphite glassmorphism (`Space Grotesk`, `Plus Jakarta Sans`, `JetBrains Mono`)
-- **Camera**: AndroidX CameraX `1.6.2` (`core`, `camera2`, `lifecycle`, `video`, `view`, `extensions`) + bundled ML Kit **Face Detection `16.1.7`**, **Selfie Segmentation `16.0.0-beta6`**, **Image Labeling `17.0.9`**, and **Object Detection `17.0.2`**
-- **Storage**: Scoped `MediaStore`, `DataStore Preferences` (settings), `Room` (favourites, non-destructive edit recipes, custom presets)
-- **Imaging**: `Coil` + `coil-video`, `AndroidX ExifInterface 1.4.2`, off-thread `ColorMatrix` / LUT / guided-filter / bilateral / bokeh processing
-- **Location (Optional, OFF by default)**: Zero-bloat foreground Android `LocationManager` (`FUSED_PROVIDER` on API 31+, GPS, Network) — never background
-- **Navigation**: Navigation Compose (`camera`, `gallery`, `viewer/{index}`, `editor?uri={uri}`, `settings`)
+## Build and install
 
-Packages under `app/src/main/java/com/example/`:
-- `ai/` — Offline computational photography engine: `AIModels`, `ImageAnalysisMath` (guided filter, bilateral, bokeh, denoise), `SceneClassifier`, `SubjectSegmentationEngine`, `PortraitEnhancementEngine`, `BackgroundBlurEngine`, `SceneEnhancementEngines`, `MiraAIEngine`
-- `core/` — Settings DataStore, haptics, scoped permissions, foreground `LocationHelper`, MediaStore export & verified EXIF timestamp/GPS helpers
-- `data/` — Room database & MediaStore repository
-- `filters/` — 28-preset catalog & unified `FilterProcessor`
-- `camera/` — Hardware capability inspector, `CoordinateMapper` & `FaceBoxSmoother`, ML Kit + ITU-R BT.601 YUV telemetry analyzer, CameraX `UseCaseGroup`/`ViewPort` engine, Pro panel, Filter strip, live AI scene pill, Overlays
-- `gallery/` — Timeline grid, albums, selection mode, full-screen viewer, verified EXIF/GPS sheet with Maps launcher & video player
-- `editor/` — Non-destructive recipe model (with backward-compatible AI fields), processor, `EditorAiWorkbenchPanel`, undo/redo studio screen
-- `settings/` — Persistent customization, MIRA Smart AI controls, bundled model status, & privacy controls
-- `ui/theme/` — Centralized dark graphite & amber brass design tokens and glass components
+1. Open the [MIRA Camera Debug APK workflow](https://github.com/exexevil/Mira-camera-/actions/workflows/android-debug.yml).
+2. Select the latest successful run on main.
+3. In its **Artifacts** section, download the MIRA-Camera-Debug-APK artifact.
+4. Extract the archive to find the APK and BUILD_INFO.txt.
+5. Install the APK on an Android device. Debug builds are distributed as workflow artifacts, not as permanent direct-download URLs.
 
----
+Full guide: [docs/BUILD_AND_INSTALL.md](docs/BUILD_AND_INSTALL.md)
 
-## Compatibility, Permissions & Privacy
-- **Target Compatibility**: Android 7.0+ (API 24+), designed with Android 8.0+ and **Android 13** (including entry/mid-range devices like **realme C31**) in mind. Note: automated verification runs on JVM unit tests, Robolectric, Android Lint, and APK builds — physical device verification has not been run inside this build environment.
-- **100% On-Device & Offline**: No accounts, no cloud uploads, no analytics, no internet permission required. Face detection runs strictly offline via the bundled ML Kit model.
-- **Minimal Permissions**: `CAMERA`, `RECORD_AUDIO` (requested only in Video mode), `VIBRATE`, optional foreground-only `ACCESS_COARSE_LOCATION` / `ACCESS_FINE_LOCATION` (requested only when the user enables *Save Photo Location*, default OFF; never background), and scoped media read permissions (`READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_VISUAL_USER_SELECTED`).
+### Build locally
 
----
-
-## Downloading the Debug APK (GitHub Actions)
-1. Push this repository to GitHub (the workflow runs automatically on `push`, `pull_request`, and manual `workflow_dispatch`).
-2. Open the **Actions** tab → select the latest green **MIRA Camera Debug APK** run.
-3. Scroll to **Artifacts** → download **`MIRA-Camera-Debug-APK-<run_number>`**.
-4. Extract the ZIP to obtain the `.apk` file and `BUILD_INFO.txt`.
-5. Transfer the `.apk` to your Android device and install it (enable *Install unknown apps* if prompted).
-
-See [docs/BUILD_AND_INSTALL.md](docs/BUILD_AND_INSTALL.md) for full details.
-
----
-
-## Local Build & Tests
-```bash
+~~~bash
 chmod +x gradlew
 ./gradlew --no-daemon testDebugUnitTest lintDebug :app:assembleDebug
-```
-Generated Debug APK path: `app/build/outputs/apk/debug/app-debug.apk`.
+~~~
 
----
+Debug APK output: app/build/outputs/apk/debug/app-debug.apk.
 
-## v1.3.0 Upgrade Highlights & Technical Decisions
-- **Offline Document Scanner & PDF Suite (`com.example.documents`)**: Live CameraX page scanning with boundary detection, manual 4-corner perspective warp (`Matrix.setPolyToPoly`), 7 handwriting-safe filters, multi-page `PdfDocument` export (`Documents/MIRA`), built-in `PdfRenderer` viewer, single-page JPEG extraction, PDF merge, and Room v2 (`MIGRATION_1_2`) storage surfaced in **Gallery → Documents**.
-- **Adaptive Hardware, Thermal & Memory Core**: Honest runtime inspection (`HardwareCapabilityInspector`), API 29+ thermal status + API 30+ rate-limited `getThermalHeadroom` (`≥ 3.5s`, `0.0=cool, 1.0=limit`), `onTrimMemory` Coil cache trimming (with `android:largeHeap="true"` removed), P0–P4 `AIScheduler`, and local-only `CrashDiagnostics` / `ApplicationExitInfo` diagnostics in Settings (11 categories).
-- **Full Original Photo Quality**: Defaults to `jpegQuality = 100`, `ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY` with safe driver fallback, direct raw JPEG copy when untouched (`natural_pure` + no crop/mirror), and memory-bounded horizontal strip processing (`applyFullResStripsSync`) preserving exact `width × height`.
+## Project structure
 
-## Known Hardware Limitations
-- Vendor CameraX Extensions (`Portrait/Bokeh`, `Night`, `HDR`) and manual Camera2 controls (`ISO`, `Shutter Speed`, `Manual Focus`, `RAW/DNG`) depend on what each device's camera HAL exposes. Unsupported options are detected dynamically and disabled gracefully so capture always remains reliable.
-- Real-time GPU `RenderEffect` preview filtering requires Android 12 (API 31+); API 24–30 devices show a lightweight tint preview while still saving the exact full ColorMatrix filter result on capture.
-- MIRA Smart AI uses **single-image** computational enhancement (not multi-frame RAW HDR stacking or cloud generative AI). Non-human pet/object bokeh uses bounding-box color-guided matting refined by a Fast Guided Filter and is automatically skipped when subject-background contrast is low.
-- **Offline OCR is Latin script only** (`com.google.mlkit:text-recognition:16.0.1`). Bengali OCR is **not** bundled and requires an external script model if added in a future release.
-- **JPEG is lossy even at quality 100**: untouched `natural_pure` shots bypass recompression by copying the camera-written JPEG bytes directly, but filtered/cropped/AI-enhanced exports re-encode via `Bitmap.compress(JPEG, 100)` (or lossless `PNG`).
-- **Physical Android device testing** (including realme C31 / Android 13 thermal & HAL validation) has **not** been executed in this cloud build environment; automated verification covers Gradle APK compilation, JVM unit tests, and Robolectric tests.
+~~~text
+app/src/main/java/com/example/
+├── ai/          # Offline scene analysis and image enhancement
+├── camera/      # CameraX engine, capabilities, controls and overlays
+├── core/        # Settings, permissions, haptics and helpers
+├── data/        # Room database and MediaStore repository
+├── documents/   # Scanner, PDF workflow and OCR
+├── editor/      # Non-destructive editor and AI workbench
+├── filters/     # 28-preset catalogue and processing
+├── gallery/     # Media library and full-screen viewer
+├── settings/    # Persistent preferences and diagnostics
+└── ui/theme/    # Compose design tokens and components
+
+docs/
+├── index.html
+├── styles.css
+├── script.js
+└── assets/screenshots/
+~~~
+
+## Known device-dependent behaviour
+
+- Manual camera controls and RAW/HEIF formats are available only when exposed by the device's camera HAL.
+- Vendor Night, HDR and Portrait/Bokeh modes depend on vendor extension support.
+- Real-time preview effects vary with Android version and graphics capabilities.
+- JPEG remains a lossy format, even at quality 100. Untouched captures can bypass unnecessary re-encoding; edited exports are encoded according to the selected output format.
+- The current bundled OCR language is Latin only; Bengali OCR is not bundled.
+
+## Project links
+
+- [Website](https://exexevil.github.io/Mira-camera-/)
+- [Source code](https://github.com/exexevil/Mira-camera-)
+- [Actions and debug builds](https://github.com/exexevil/Mira-camera-/actions)
+- [Releases](https://github.com/exexevil/Mira-camera-/releases)
+- [Changelog](CHANGELOG.md)
+- [Build and install guide](docs/BUILD_AND_INSTALL.md)
