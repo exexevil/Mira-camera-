@@ -29,12 +29,6 @@ A privacy-first Android photography workspace for camera controls, on-device AI,
 
 ---
 
-# MIRA Camera
-
-[![MIRA Camera Debug APK](https://github.com/exexevil/Mira-camera-/actions/workflows/android-debug.yml/badge.svg)](https://github.com/exexevil/Mira-camera-/actions/workflows/android-debug.yml)
-
-[![Website](https://img.shields.io/badge/Website-MIRA%20Camera-d5ae72?style=flat-square)](https://exexevil.github.io/Mira-camera-/)
-
 **MIRA Camera** is a privacy-first, luxury dark Android camera application crafted in **Kotlin** and **Jetpack Compose**, combining a genuine **CameraX 1.6.2 + Camera2Interop** photography engine, **28 real-time optical filters**, a **built-in Gallery**, and a **non-destructive Photo Editor** — engineered to remain smooth even on mid-range and entry-level Android 13 devices.
 
 ---
