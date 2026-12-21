@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">MIRA Camera</string>
+    <string name="camera_permission_title">Camera Access</string>
+    <string name="camera_permission_body">MIRA Camera needs camera access to show the live viewfinder, apply real-time optical filters, and capture photos and videos locally on your device.</string>
+    <string name="audio_permission_body">Microphone access lets you record audio with your videos. Everything stays on your device.</string>
+    <string name="media_permission_body">Media access lets MIRA Gallery show your local photos and videos. No photos ever leave your device.</string>
+    <string name="grant_permission">Allow Access</string>
+    <string name="open_settings">Open Settings</string>
+</resources>

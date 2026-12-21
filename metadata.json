@@ -1,0 +1,6 @@
+{
+  "name": "MIRA Camera",
+  "description": "A luxury dark Android camera with live filters, CameraX Pro controls, built-in gallery, and non-destructive photo editor.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

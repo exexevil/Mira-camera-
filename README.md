@@ -1,11 +1,97 @@
-<div align="center">
+# MIRA Camera
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+[![MIRA Camera Debug APK](https://github.com/OWNER/REPO/actions/workflows/android-debug.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/android-debug.yml)
 
-  <h1>Built with AI Studio</h2>
+**MIRA Camera** is a privacy-first, luxury dark Android camera application crafted in **Kotlin** and **Jetpack Compose**, combining a genuine **CameraX 1.6.2 + Camera2Interop** photography engine, **28 real-time optical filters**, a **built-in Gallery**, and a **non-destructive Photo Editor** — engineered to remain smooth even on mid-range and entry-level Android 13 devices.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+---
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Major Features
 
-</div>
+### Camera Engine
+- **Live CameraX 1.6.2 Viewfinder** with automatic lifecycle management and front/rear lens switching.
+- **Shooting Modes**: Photo, Video, Portrait/Bokeh (vendor extension when available), Night (vendor extension when available), HDR (vendor extension when available), and Pro.
+- **Genuine Hardware-Gated Pro Controls**: ISO, shutter speed, exposure compensation (EV), white balance presets, manual focus distance, AE/AF lock, JPEG/PNG/HEIF/RAW+JPEG format detection based on real `CameraCharacteristics`.
+- **Optical Viewfinder Tools**: Live luminance histogram, focus peaking edge overlay, zebra highlight clipping warnings, rule-of-thirds / square / golden-ratio grids, accelerometer horizon level with auto-level highlight, and aspect ratio guides.
+- **Video Recording**: Supported resolution detection (`SD`/`HD`/`FHD`/`UHD 4K`), recording timer and tally badge, pause/resume, optional audio recording, and flash/torch support.
+- **Capture Extras**: Self-timer (`3s`/`5s`/`10s`), hold-shutter burst capture, aspect ratio switching, and hardware volume-button shutter/zoom.
+
+### Live Filter Engine (28 Presets, 10 Categories)
+- Categories: **Natural, Warm, Cool, Film, Cinematic, Vintage, Soft, Black & White, Portrait, Artistic** (plus **All** and **Saved** favourites).
+- Real-time GPU preview on Android 12+ via `RenderEffect.createColorFilterEffect` (with lightweight fallback tint on older APIs).
+- Unified `FilterProcessor` matrix math shared between preview thumbnails, camera capture output, and the photo editor.
+- Smooth snap-fling horizontal filter carousel, intensity slider, favourite filter saving, and custom preset creation.
+
+### Built-in Gallery
+- Local `MediaStore` timeline grouped by date (`Today`, `Yesterday`, month/year).
+- Tabs: **All, Photos, Videos, Albums, Favourites, Recent, Edited**.
+- Grid & Masonry layout toggle, pinch-to-change column density (2–5 cols), search, sort (`Newest`, `Oldest`, `Largest`, `Name`), and long-press multi-selection.
+- Zero-permission **Android Photo Picker** import support alongside scoped Android 13/14+ media permissions.
+- Full-screen viewer with `HorizontalPager` swipe, pinch-to-zoom, double-tap zoom, swipe-down dismiss, inline MP4 video playback, EXIF info bottom sheet, share, favourite, delete confirmation, and one-tap **Edit**.
+
+### Non-Destructive Photo Editor
+- **Crop & Transform**: Free / Original / `1:1` / `4:3` / `3:2` / `16:9` / `4:5` presets, 90° rotate, horizontal/vertical flip, and straighten slider.
+- **Light**: Exposure, Brightness, Contrast, Highlights, Shadows, Whites, Blacks.
+- **Color**: Saturation, Vibrance, Temperature, Tint, Hue, and per-channel **HSL** adjustments (8 color bands).
+- **Tone Curve**: 5-point smooth spline curve editor with live curve visualization.
+- **Effects**: Vignette, Film Grain, Sharpening, Fade, Clarity, and Shadow/Highlight split-tone color grading.
+- **Integrated Filters**: Same 28 MIRA presets + saved custom presets + adjustable intensity.
+- **Studio Workflow**: Undo/Redo stack, press-and-hold **Original** comparison, non-destructive Room recipe persistence, save custom preset, export copy with resolution/quality/format selection, optional GPS stripping, and share.
+
+### Finger-Following Gesture System
+- **Camera**: Pinch to zoom, tap to focus, long-press AE/AF lock, double-tap zoom reset, vertical drag exposure rail, vertical drag zoom strip, horizontal swipe mode switching, hold shutter for burst, swipe up on thumbnail to open Gallery.
+- **Gallery**: Pinch to adjust grid density, swipe between photos, long-press multi-select, swipe down to dismiss viewer.
+- **Editor**: Pinch to zoom & pan, double-tap reset, immediate slider feedback, press-and-hold before/after comparison.
+
+---
+
+## Architecture & Tech Stack
+- **Language**: Kotlin
+- **UI**: Jetpack Compose + Material 3 + custom dark graphite glassmorphism (`Space Grotesk`, `Plus Jakarta Sans`, `JetBrains Mono`)
+- **Camera**: AndroidX CameraX `1.6.2` (`core`, `camera2`, `lifecycle`, `video`, `view`, `extensions`)
+- **Storage**: Scoped `MediaStore`, `DataStore Preferences` (settings), `Room` (favourites, non-destructive edit recipes, custom presets)
+- **Imaging**: `Coil` + `coil-video`, `AndroidX ExifInterface 1.4.2`, off-thread `ColorMatrix` / LUT / convolution processing
+- **Navigation**: Navigation Compose (`camera`, `gallery`, `viewer/{index}`, `editor?uri={uri}`, `settings`)
+
+Packages under `app/src/main/java/com/example/`:
+- `core/` — Settings DataStore, haptics, scoped permissions, MediaStore export & EXIF helpers
+- `data/` — Room database & MediaStore repository
+- `filters/` — 28-preset catalog & unified `FilterProcessor`
+- `camera/` — Hardware capability inspector, YUV telemetry analyzer, CameraX engine, Pro panel, Filter strip, Overlays
+- `gallery/` — Timeline grid, albums, selection mode, full-screen viewer & video player
+- `editor/` — Non-destructive recipe model, processor, undo/redo studio screen
+- `settings/` — Persistent customization & privacy controls
+- `ui/theme/` — Centralized dark graphite & amber brass design tokens and glass components
+
+---
+
+## Compatibility, Permissions & Privacy
+- **Target Compatibility**: Android 7.0+ (API 24+), tested and designed with Android 8.0+ and **Android 13** (including entry/mid-range devices like **realme C31**) in mind.
+- **100% On-Device & Offline**: No accounts, no cloud uploads, no analytics, no internet permission required.
+- **Minimal Permissions**: `CAMERA`, `RECORD_AUDIO` (requested only in Video mode), `VIBRATE`, and scoped media read permissions (`READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_VISUAL_USER_SELECTED`).
+
+---
+
+## Downloading the Debug APK (GitHub Actions)
+1. Push this repository to GitHub (the workflow runs automatically on `push`, `pull_request`, and manual `workflow_dispatch`).
+2. Open the **Actions** tab → select the latest green **MIRA Camera Debug APK** run.
+3. Scroll to **Artifacts** → download **`MIRA-Camera-Debug-APK-<run_number>`**.
+4. Extract the ZIP to obtain the `.apk` file and `BUILD_INFO.txt`.
+5. Transfer the `.apk` to your Android device and install it (enable *Install unknown apps* if prompted).
+
+See [docs/BUILD_AND_INSTALL.md](docs/BUILD_AND_INSTALL.md) for full details.
+
+---
+
+## Local Build & Tests
+```bash
+chmod +x gradlew
+./gradlew --no-daemon testDebugUnitTest lintDebug :app:assembleDebug
+```
+Generated Debug APK path: `app/build/outputs/apk/debug/app-debug.apk`.
+
+---
+
+## Known Hardware Limitations
+- Vendor CameraX Extensions (`Portrait/Bokeh`, `Night`, `HDR`) and manual Camera2 controls (`ISO`, `Shutter Speed`, `Manual Focus`, `RAW/DNG`) depend on what each device's camera HAL exposes. Unsupported options are detected dynamically and disabled gracefully so capture always remains reliable.
+- Real-time GPU `RenderEffect` preview filtering requires Android 12 (API 31+); API 24–30 devices show a lightweight tint preview while still saving the exact full ColorMatrix filter result on capture.

@@ -1,0 +1,151 @@
+name: MIRA Camera Debug APK
+
+on:
+  push:
+    branches: ["main", "master", "develop"]
+  pull_request:
+    branches: ["main", "master"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_NAME: "MIRA Camera"
+  APP_VERSION: "1.0.0"
+  BUILD_TYPE: "Debug"
+
+jobs:
+  build-debug-apk:
+    name: Build & Verify Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Validate Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@v6
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle with dependency caching
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
+
+      - name: Ensure gradlew is executable
+        run: chmod +x gradlew
+
+      - name: Verify Java, Gradle, and Android SDK environment
+        run: |
+          java -version
+          ./gradlew --no-daemon --version
+          echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-unset}"
+
+      - name: Run unit tests, lint, and assemble Debug APK
+        run: ./gradlew --no-daemon clean testDebugUnitTest lintDebug :app:assembleDebug
+
+      - name: Verify generated APK and stage artifacts
+        id: stage_apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_DIR="app/build/outputs/apk/debug"
+          if [ ! -d "$APK_DIR" ]; then
+            echo "ERROR: Expected APK directory '$APK_DIR' does not exist."
+            exit 1
+          fi
+
+          APK_PATH="$(find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' | head -n 1 || true)"
+          if [ -z "$APK_PATH" ] || [ ! -s "$APK_PATH" ]; then
+            echo "ERROR: No non-empty Debug APK found in '$APK_DIR'."
+            ls -la "$APK_DIR" || true
+            exit 1
+          fi
+
+          APK_FILE="$(basename "$APK_PATH")"
+          BUILD_TIME_UTC="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+          BRANCH_NAME="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME:-unknown}}"
+          ARTIFACT_NAME="MIRA-Camera-Debug-APK-${GITHUB_RUN_NUMBER}"
+
+          mkdir -p dist
+          cp "$APK_PATH" "dist/$APK_FILE"
+
+          cat > dist/BUILD_INFO.txt <<EOF
+          Application Name: ${APP_NAME}
+          Application Version: ${APP_VERSION}
+          Build Type: ${BUILD_TYPE}
+          Git Commit SHA: ${GITHUB_SHA}
+          Git Branch: ${BRANCH_NAME}
+          GitHub Actions Run Number: ${GITHUB_RUN_NUMBER}
+          Build Date (UTC): ${BUILD_TIME_UTC}
+          APK Filename: ${APK_FILE}
+
+          Installation Instructions:
+          1. Download and unzip the artifact "${ARTIFACT_NAME}" from GitHub Actions.
+          2. Transfer ${APK_FILE} to an Android 8.0+ device.
+          3. Tap the APK file and enable "Install unknown apps" for your browser or file manager if prompted.
+          4. Tap Install, then launch MIRA Camera.
+          EOF
+
+          echo "apk_file=$APK_FILE" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=$ARTIFACT_NAME" >> "$GITHUB_OUTPUT"
+          echo "branch_name=$BRANCH_NAME" >> "$GITHUB_OUTPUT"
+          echo "build_time_utc=$BUILD_TIME_UTC" >> "$GITHUB_OUTPUT"
+          ls -lh dist/
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: MIRA-Camera-Debug-APK-${{ github.run_number }}
+          path: |
+            dist/*.apk
+            dist/BUILD_INFO.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload diagnostic reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: MIRA-Camera-Diagnostics-${{ github.run_number }}
+          path: |
+            app/build/reports/**
+            app/build/test-results/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Write GitHub Actions Job Summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "# MIRA Camera — Android Debug Build"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| **Build Status** | \`${{ job.status }}\` |"
+            echo "| **Application Version** | \`${APP_VERSION}\` |"
+            echo "| **Build Type** | \`${BUILD_TYPE}\` |"
+            echo "| **Commit SHA** | \`${GITHUB_SHA}\` |"
+            echo "| **Branch** | \`${{ steps.stage_apk.outputs.branch_name || github.ref_name }}\` |"
+            echo "| **Run Number** | \`${GITHUB_RUN_NUMBER}\` |"
+            echo "| **APK Artifact Name** | \`${{ steps.stage_apk.outputs.artifact_name || 'Not produced' }}\` |"
+            echo "| **APK File** | \`${{ steps.stage_apk.outputs.apk_file || 'None' }}\` |"
+            echo ""
+            echo "### How to Download the APK"
+            echo "1. Scroll to the **Artifacts** section at the bottom of this workflow run page."
+            echo "2. Click **MIRA-Camera-Debug-APK-${GITHUB_RUN_NUMBER}** to download the ZIP containing the APK and \`BUILD_INFO.txt\`."
+            echo "3. Unzip the archive and install the \`.apk\` file on any Android 8.0+ device."
+          } >> "$GITHUB_STEP_SUMMARY"
