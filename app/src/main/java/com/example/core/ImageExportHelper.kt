@@ -177,7 +177,7 @@ object ImageExportHelper {
                         dstExif.setAttribute(ExifInterface.TAG_OFFSET_TIME_DIGITIZED, exifOffset)
                         dstExif.setAttribute(ExifInterface.TAG_OFFSET_TIME, exifOffset)
                         dstExif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
-                        dstExif.setAttribute(ExifInterface.TAG_SOFTWARE, "MIRA Camera 1.1")
+                        dstExif.setAttribute(ExifInterface.TAG_SOFTWARE, "MIRA Camera 1.2")
 
                         if (stripLocation) {
                             clearGpsTags(dstExif)

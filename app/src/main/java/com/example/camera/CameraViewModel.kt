@@ -5,8 +5,13 @@ import android.net.Uri
 import androidx.camera.core.CameraSelector
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ai.AIStrengthMode
+import com.example.ai.LiveSceneHint
+import com.example.ai.MiraAIEngine
+import com.example.ai.SceneClassifier
 import com.example.core.AspectRatioOption
 import com.example.core.GridOverlayType
+import com.example.core.ImageExportHelper
 import com.example.core.ImageFormatOption
 import com.example.core.LocationHelper
 import com.example.core.MiraSettings
@@ -19,6 +24,7 @@ import com.example.filters.FilterCategory
 import com.example.filters.MiraFilter
 import com.example.filters.MiraFilterCatalog
 import com.example.filters.MiraFilterCatalog.toMiraFilter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class FocusPointUi(
     val x: Float,
@@ -76,6 +83,8 @@ data class CameraUiState(
     // Overlays & Telemetry
     val trackedFaces: List<TrackedFaceBox> = emptyList(),
     val telemetry: TelemetryFrame = TelemetryFrame(),
+    val liveSceneHint: LiveSceneHint = LiveSceneHint(),
+    val isAiProcessingPostCapture: Boolean = false,
     val levelDegrees: Float = 0f,
     val showQuickSettings: Boolean = false,
     // Settings snapshot
@@ -98,6 +107,7 @@ data class CameraUiState(
 class CameraViewModel(application: Application) : AndroidViewModel(application) {
 
     val engine = CameraEngine(application)
+    private val aiEngine = MiraAIEngine()
     private val settingsRepo = SettingsRepository(application)
     private val mediaRepo = MediaRepository(application)
     private val dao = MiraDatabase.getInstance(application).miraDao()
@@ -108,6 +118,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     private var timerJob: Job? = null
     private var burstJob: Job? = null
     private var toastJob: Job? = null
+    private var postCaptureAiJob: Job? = null
     @Volatile
     private var activeViewportRatio: Float = 0f
 
@@ -433,13 +444,37 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun cycleAiMasterMode() {
+        val modes = AIStrengthMode.entries
+        val current = _uiState.value.settings.aiMasterMode
+        val next = modes[(modes.indexOf(current) + 1) % modes.size]
+        viewModelScope.launch { settingsRepo.update { it.copy(aiMasterMode = next) } }
+        showToast("MIRA AI: ${next.label}")
+    }
+
     fun updateTrackedFaces(faces: List<TrackedFaceBox>) {
         if (faces.isEmpty() && _uiState.value.trackedFaces.isEmpty()) return
-        _uiState.update { it.copy(trackedFaces = faces) }
+        _uiState.update { curr ->
+            val hint = SceneClassifier.liveHintFromTelemetry(
+                meanLuma = curr.telemetry.meanLuma,
+                highlightClipPercent = curr.telemetry.highlightClipPercent,
+                faceCount = faces.size,
+                sceneRecognitionEnabled = curr.settings.aiMasterMode != AIStrengthMode.OFF && curr.settings.aiSceneRecognition,
+            )
+            curr.copy(trackedFaces = faces, liveSceneHint = hint)
+        }
     }
 
     fun updateTelemetry(frame: TelemetryFrame) {
-        _uiState.update { it.copy(telemetry = frame) }
+        _uiState.update { curr ->
+            val hint = SceneClassifier.liveHintFromTelemetry(
+                meanLuma = frame.meanLuma,
+                highlightClipPercent = frame.highlightClipPercent,
+                faceCount = curr.trackedFaces.size,
+                sceneRecognitionEnabled = curr.settings.aiMasterMode != AIStrengthMode.OFF && curr.settings.aiSceneRecognition,
+            )
+            curr.copy(telemetry = frame, liveSceneHint = hint)
+        }
     }
 
     fun updateLevelDegrees(deg: Float) {
@@ -558,6 +593,21 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                     }
                     showToast("Saved • ${s.activeFilter.name}$statusSuffix")
                 }
+
+                // Launch non-blocking offline AI enhancement in background — original photo stays untouched!
+                val aiSettings = s.settings.toAIProcessingSettings()
+                if (!silent && aiSettings.masterMode != AIStrengthMode.OFF && s.mode != ShootingMode.VIDEO) {
+                    enqueuePostCaptureAi(
+                        sourceUri = saved.uri,
+                        aiSettings = aiSettings,
+                        jpegQuality = s.settings.jpegQuality,
+                        format = s.imageFormat,
+                        relativeFolder = s.settings.saveLocationFolder,
+                        preserveExif = s.settings.preserveExif,
+                        stripLocation = !s.settings.savePhotoLocation,
+                        captureTimeMillis = captureTimeMillis,
+                    )
+                }
             }.onFailure { err ->
                 _uiState.update {
                     it.copy(
@@ -580,10 +630,60 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun enqueuePostCaptureAi(
+        sourceUri: Uri,
+        aiSettings: com.example.ai.AIProcessingSettings,
+        jpegQuality: Int,
+        format: ImageFormatOption,
+        relativeFolder: String,
+        preserveExif: Boolean,
+        stripLocation: Boolean,
+        captureTimeMillis: Long,
+    ) {
+        if (postCaptureAiJob?.isActive == true) return
+        postCaptureAiJob = viewModelScope.launch {
+            _uiState.update { it.copy(isAiProcessingPostCapture = true) }
+            val outcome = withContext(Dispatchers.Default) {
+                runCatching {
+                    val maxDim = aiSettings.effectiveQuality().maxWorkingDimension
+                    val decoded = ImageExportHelper.decodeSampledBitmap(getApplication(), sourceUri, maxDimension = maxDim)
+                        ?: return@runCatching null
+                    val (enhanced, info) = aiEngine.enhanceForCapture(decoded, aiSettings)
+                    val saved = ImageExportHelper.saveBitmapToMediaStore(
+                        context = getApplication(),
+                        bitmap = enhanced,
+                        format = if (format == ImageFormatOption.PNG) ImageFormatOption.PNG else ImageFormatOption.JPEG,
+                        quality = jpegQuality,
+                        relativeFolder = relativeFolder,
+                        filePrefix = "MIRA_AI",
+                        captureTimeMillis = captureTimeMillis + 1L,
+                        sourceUriForExif = sourceUri,
+                        preserveExif = preserveExif,
+                        stripLocation = stripLocation,
+                    )
+                    if (enhanced !== decoded && !enhanced.isRecycled) enhanced.recycle()
+                    if (!decoded.isRecycled) decoded.recycle()
+                    saved?.uri?.let { it to info }
+                }.getOrNull()
+            }
+            _uiState.update { curr ->
+                curr.copy(
+                    isAiProcessingPostCapture = false,
+                    lastCapturedUri = outcome?.first ?: curr.lastCapturedUri,
+                )
+            }
+            if (outcome != null) {
+                showToast("AI saved • ${outcome.second.summary} (original kept)")
+            }
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
         timerJob?.cancel()
         burstJob?.cancel()
+        postCaptureAiJob?.cancel()
+        aiEngine.close()
         engine.release()
     }
 }

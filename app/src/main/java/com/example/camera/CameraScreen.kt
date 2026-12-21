@@ -263,6 +263,12 @@ fun CameraScreen(
             isHistogramEnabled = { viewModel.uiState.value.settings.showHistogram },
             isPeakingEnabled = { viewModel.uiState.value.settings.showFocusPeaking },
             isZebraEnabled = { viewModel.uiState.value.settings.showZebraStripes },
+            isSceneHintEnabled = {
+                val s = viewModel.uiState.value
+                s.settings.aiMasterMode != com.example.ai.AIStrengthMode.OFF &&
+                    s.settings.aiSceneRecognition &&
+                    s.mode != ShootingMode.VIDEO
+            },
             isFrontCamera = { viewModel.uiState.value.lensFacing == CameraSelector.LENS_FACING_FRONT },
             getPreviewSize = { previewViewSize },
             onFacesUpdated = { faces -> viewModel.updateTrackedFaces(faces) },
@@ -612,6 +618,29 @@ fun CameraScreen(
                     )
                 }
 
+                // Sleek on-device AI scene & lighting indicator strictly inside the clipped preview frame
+                if (state.mode != ShootingMode.VIDEO && !state.isRecording &&
+                    state.settings.aiMasterMode != com.example.ai.AIStrengthMode.OFF &&
+                    state.settings.aiSceneRecognition
+                ) {
+                    val aiLabel = if (state.isAiProcessingPostCapture) {
+                        "AI PROCESSING..."
+                    } else {
+                        state.liveSceneHint.badgeText
+                    }
+                    MiraPillBadge(
+                        label = aiLabel,
+                        selected = state.isAiProcessingPostCapture || state.liveSceneHint.scene != com.example.ai.SceneType.GENERAL,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(8.dp),
+                        onClick = {
+                            viewModel.cycleAiMasterMode()
+                            MiraHaptics.tick(context, state.settings.enableHaptics)
+                        },
+                    )
+                }
+
                 // Floating Exposure Drag Rail inside frame right edge
                 if (state.capabilities.evRange != null && !state.showFilterDrawer && !state.showProPanel) {
                     Column(
@@ -710,6 +739,12 @@ fun CameraScreen(
                         }
                         MiraPillBadge("LEVEL", selected = state.settings.showHorizonLevel) {
                             viewModel.toggleHorizonLevel()
+                        }
+                        MiraPillBadge(
+                            label = "AI: ${state.settings.aiMasterMode.label.uppercase(Locale.US)}",
+                            selected = state.settings.aiMasterMode != com.example.ai.AIStrengthMode.OFF,
+                        ) {
+                            viewModel.cycleAiMasterMode()
                         }
                     }
                 }

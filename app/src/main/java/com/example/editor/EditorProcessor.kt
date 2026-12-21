@@ -6,6 +6,8 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
+import com.example.ai.AIAnalysisResult
+import com.example.ai.MiraAIEngine
 import com.example.data.CustomFilterPresetEntity
 import com.example.filters.FilterProcessor
 import com.example.filters.MiraFilterCatalog
@@ -24,8 +26,26 @@ object EditorProcessor {
         recipe: EditRecipe,
         customPresets: List<CustomFilterPresetEntity> = emptyList(),
         highQualityEffects: Boolean = true,
+        aiAnalysis: AIAnalysisResult? = null,
+        aiEngine: MiraAIEngine? = null,
     ): Bitmap {
-        var working = applyGeometry(source, recipe)
+        // Step 0: Apply non-destructive on-device AI enhancements using cached analysis BEFORE crop/color/filter
+        val aiOverrides = recipe.toAIEditorOverrides()
+        val aiBase = if (aiAnalysis != null && aiEngine != null && aiOverrides.hasAnyActive) {
+            aiEngine.applyOverridesSync(
+                source = source,
+                analysis = aiAnalysis,
+                overrides = aiOverrides,
+                maxDimension = if (highQualityEffects) 2560 else 1280,
+            )
+        } else {
+            source
+        }
+
+        var working = applyGeometry(aiBase, recipe)
+        if (aiBase !== source && working !== aiBase && !aiBase.isRecycled) {
+            aiBase.recycle()
+        }
 
         // Step 1: Apply integrated MIRA Filter base ColorMatrix
         val filter = MiraFilterCatalog.byId(recipe.filterId, customPresets)
@@ -66,7 +86,7 @@ object EditorProcessor {
             colorFilter = ColorMatrixColorFilter(combinedMatrix)
         }
         canvas.drawBitmap(working, 0f, 0f, paint)
-        if (working !== source) working.recycle()
+        if (working !== source && !working.isRecycled) working.recycle()
         working = result
 
         // Step 3: Per-pixel tonal curve + shadows/highlights/whites/blacks + split-tone grading + HSL

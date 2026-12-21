@@ -48,6 +48,7 @@ class MiraFrameAnalyzer(
     private val isHistogramEnabled: () -> Boolean,
     private val isPeakingEnabled: () -> Boolean,
     private val isZebraEnabled: () -> Boolean,
+    private val isSceneHintEnabled: () -> Boolean = { false },
     private val isFrontCamera: () -> Boolean,
     private val getPreviewSize: () -> Pair<Int, Int>,
     private val onFacesUpdated: (List<TrackedFaceBox>) -> Unit,
@@ -81,11 +82,13 @@ class MiraFrameAnalyzer(
         var delegatedCloseToMlKit = false
         try {
             val now = SystemClock.elapsedRealtime()
-            val wantTelemetry = isHistogramEnabled() || isPeakingEnabled() || isZebraEnabled()
+            val wantOverlayTelemetry = isHistogramEnabled() || isPeakingEnabled() || isZebraEnabled()
+            val wantTelemetry = wantOverlayTelemetry || isSceneHintEnabled()
+            val telemetryIntervalMs = if (wantOverlayTelemetry) 140L else 650L
             val wantFaces = isFaceTrackingEnabled()
 
-            // 1. Real-time telemetry (genuine RGB + Luma histogram, peaking, zebra)
-            if (wantTelemetry && (now - lastTelemetryMs) >= 140L) {
+            // 1. Real-time telemetry (genuine RGB + Luma histogram, peaking, zebra, or lightweight AI luma hint)
+            if (wantTelemetry && (now - lastTelemetryMs) >= telemetryIntervalMs) {
                 lastTelemetryMs = now
                 computeTelemetry(image)?.let(onTelemetry)
             }

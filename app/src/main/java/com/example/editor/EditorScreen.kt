@@ -296,10 +296,26 @@ fun EditorScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(172.dp)
+                        .height(if (state.activeCategory == EditorCategory.AI) 204.dp else 172.dp)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
                     when (state.activeCategory) {
+                        EditorCategory.AI -> EditorAiWorkbenchPanel(
+                            analysis = state.aiAnalysis,
+                            isAnalyzing = state.isAnalyzingAi,
+                            recipe = state.recipe,
+                            onAutoEnhance = viewModel::applyAiAutoEnhance,
+                            onAutoLight = viewModel::applyAiAutoLight,
+                            onPortrait = viewModel::applyAiPortrait,
+                            onBlemish = viewModel::applyAiBlemishCleanup,
+                            onBlurPreset = viewModel::applyAiBlurPreset,
+                            onNature = viewModel::applyAiNature,
+                            onArchitecture = viewModel::applyAiArchitecture,
+                            onPet = viewModel::applyAiPet,
+                            onLowLight = viewModel::applyAiLowLight,
+                            onSelectFace = viewModel::selectAiFace,
+                            onUpdateSlider = { viewModel.updateRecipe(pushHistory = false, transform = it) },
+                        )
                         EditorCategory.CROP -> CropTransformPanel(
                             recipe = state.recipe,
                             onUpdate = { viewModel.updateRecipe(transform = it) },

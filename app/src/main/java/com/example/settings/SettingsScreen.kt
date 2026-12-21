@@ -48,6 +48,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.ai.AIProcessingQuality
+import com.example.ai.AIStrengthMode
+import com.example.ai.BlurPreset
 import com.example.core.AspectRatioOption
 import com.example.core.GalleryLayoutMode
 import com.example.core.GridOverlayType
@@ -195,6 +198,72 @@ fun SettingsScreen(
             }
 
             item {
+                SettingsSection("MIRA SMART AI (ON-DEVICE)") {
+                    CycleSettingRow("AI Processing Mode", settings.aiMasterMode.label) {
+                        val all = AIStrengthMode.entries
+                        val next = all[(all.indexOf(settings.aiMasterMode) + 1) % all.size]
+                        viewModel.update { it.copy(aiMasterMode = next) }
+                    }
+                    Divider()
+                    ToggleSettingRow("Scene Recognition", "Hybrid ML + colour/lighting scene detection", settings.aiSceneRecognition) { v ->
+                        viewModel.update { it.copy(aiSceneRecognition = v) }
+                    }
+                    Divider()
+                    ToggleSettingRow("Auto Lighting", "Balanced single-frame exposure, shadows & WB", settings.aiAutoLighting) { v ->
+                        viewModel.update { it.copy(aiAutoLighting = v) }
+                    }
+                    Divider()
+                    ToggleSettingRow("Face-Aware Enhancement", "Natural portrait lighting & gentle tone evening", settings.aiFaceEnhancement) { v ->
+                        viewModel.update { it.copy(aiFaceEnhancement = v) }
+                    }
+                    Divider()
+                    ToggleSettingRow("Natural Blemish Cleanup", "Optional texture- & freckle-safe spot cleanup", settings.aiBlemishCleanup) { v ->
+                        viewModel.update { it.copy(aiBlemishCleanup = v) }
+                    }
+                    Divider()
+                    ToggleSettingRow("Smart Background Blur", "Auto bokeh when a clear subject is detected", settings.aiSmartBackgroundBlur) { v ->
+                        viewModel.update { it.copy(aiSmartBackgroundBlur = v) }
+                    }
+                    Divider()
+                    CycleSettingRow("Blur Preset", settings.aiBlurPreset.label) {
+                        val all = BlurPreset.entries
+                        val next = all[(all.indexOf(settings.aiBlurPreset) + 1) % all.size]
+                        viewModel.update { it.copy(aiBlurPreset = next) }
+                    }
+                    Divider()
+                    ToggleSettingRow("Nature Enhancement", "Balanced foliage, sky depth & haze control", settings.aiNatureEnhancement) { v ->
+                        viewModel.update { it.copy(aiNatureEnhancement = v) }
+                    }
+                    Divider()
+                    ToggleSettingRow("Architecture Enhancement", "Realistic material tones & crisp detail", settings.aiArchitectureEnhancement) { v ->
+                        viewModel.update { it.copy(aiArchitectureEnhancement = v) }
+                    }
+                    Divider()
+                    ToggleSettingRow("Low-Light Enhancement", "Shadow recovery & chroma noise reduction", settings.aiLowLightEnhancement) { v ->
+                        viewModel.update { it.copy(aiLowLightEnhancement = v) }
+                    }
+                    Divider()
+                    CycleSettingRow("AI Processing Quality", settings.aiProcessingQuality.label) {
+                        val all = AIProcessingQuality.entries
+                        val next = all[(all.indexOf(settings.aiProcessingQuality) + 1) % all.size]
+                        viewModel.update { it.copy(aiProcessingQuality = next) }
+                    }
+                    Divider()
+                    ToggleSettingRow("Battery-Saving AI Mode", "Limits working resolution for faster captures", settings.aiBatterySaving) { v ->
+                        viewModel.update { it.copy(aiBatterySaving = v) }
+                    }
+                    Divider()
+                    InfoSettingRow("Face Detection 16.1.7", "Bundled Offline")
+                    Divider()
+                    InfoSettingRow("Selfie Segmentation 16.0", "Bundled Offline")
+                    Divider()
+                    InfoSettingRow("Image Labeling 17.0.9", "Bundled Offline")
+                    Divider()
+                    InfoSettingRow("Object Detection 17.0.2", "Bundled Offline")
+                }
+            }
+
+            item {
                 SettingsSection("FILTERS") {
                     val active = MiraFilterCatalog.byId(settings.defaultFilterId)
                     CycleSettingRow("Default Filter", active.name) {
@@ -317,8 +386,8 @@ fun SettingsScreen(
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text("MIRA Camera", style = MaterialTheme.typography.titleMedium, color = MiraTextPrimary)
-                        Text("Version 1.1.0 • Offline Optical Engine", style = MaterialTheme.typography.bodySmall, color = MiraTextSecondary)
-                        Text("No account • Zero tracking • Local processing", style = MaterialTheme.typography.labelSmall, color = MiraAmberBright)
+                        Text("Version 1.2.0 • On-Device AI & Optical Engine", style = MaterialTheme.typography.bodySmall, color = MiraTextSecondary)
+                        Text("No account • Zero tracking • Zero cloud uploads", style = MaterialTheme.typography.labelSmall, color = MiraAmberBright)
                     }
                 }
                 Spacer(Modifier.height(16.dp))

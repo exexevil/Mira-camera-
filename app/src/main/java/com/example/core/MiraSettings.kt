@@ -10,6 +10,10 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.ai.AIProcessingQuality
+import com.example.ai.AIProcessingSettings
+import com.example.ai.AIStrengthMode
+import com.example.ai.BlurPreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -85,9 +89,38 @@ data class MiraSettings(
     val galleryLayout: GalleryLayoutMode = GalleryLayoutMode.GRID,
     val galleryColumns: Int = 3,
     val editorDefaultExportScale: Int = 100,
+    // MIRA Smart AI (100% On-Device Offline)
+    val aiMasterMode: AIStrengthMode = AIStrengthMode.NATURAL,
+    val aiAutoLighting: Boolean = true,
+    val aiSceneRecognition: Boolean = true,
+    val aiFaceEnhancement: Boolean = true,
+    val aiBlemishCleanup: Boolean = false,
+    val aiSmartBackgroundBlur: Boolean = true,
+    val aiBlurPreset: BlurPreset = BlurPreset.NATURAL,
+    val aiNatureEnhancement: Boolean = true,
+    val aiArchitectureEnhancement: Boolean = true,
+    val aiLowLightEnhancement: Boolean = true,
+    val aiProcessingQuality: AIProcessingQuality = AIProcessingQuality.BALANCED,
+    val aiBatterySaving: Boolean = false,
     // Favourites
     val favouriteFilterIds: Set<String> = setOf("film_portra", "cine_teal", "bw_silver", "warm_golden"),
-)
+) {
+    fun toAIProcessingSettings(): AIProcessingSettings = AIProcessingSettings(
+        masterMode = aiMasterMode,
+        autoLighting = aiAutoLighting,
+        sceneRecognition = aiSceneRecognition,
+        faceEnhancement = aiFaceEnhancement,
+        blemishCleanup = aiBlemishCleanup,
+        preserveNaturalMarks = 0.72f,
+        smartBackgroundBlur = aiSmartBackgroundBlur,
+        blurPreset = aiBlurPreset,
+        natureEnhancement = aiNatureEnhancement,
+        architectureEnhancement = aiArchitectureEnhancement,
+        lowLightEnhancement = aiLowLightEnhancement,
+        processingQuality = aiProcessingQuality,
+        batterySavingMode = aiBatterySaving,
+    )
+}
 
 class SettingsRepository(private val context: Context) {
 
@@ -128,6 +161,18 @@ class SettingsRepository(private val context: Context) {
         val GALLERY_LAYOUT = stringPreferencesKey("gallery_layout")
         val GALLERY_COLUMNS = intPreferencesKey("gallery_columns")
         val EDITOR_EXPORT_SCALE = intPreferencesKey("editor_export_scale")
+        val AI_MASTER_MODE = stringPreferencesKey("ai_master_mode")
+        val AI_AUTO_LIGHTING = booleanPreferencesKey("ai_auto_lighting")
+        val AI_SCENE_RECOGNITION = booleanPreferencesKey("ai_scene_recognition")
+        val AI_FACE_ENHANCEMENT = booleanPreferencesKey("ai_face_enhancement")
+        val AI_BLEMISH_CLEANUP = booleanPreferencesKey("ai_blemish_cleanup")
+        val AI_SMART_BLUR = booleanPreferencesKey("ai_smart_blur")
+        val AI_BLUR_PRESET = stringPreferencesKey("ai_blur_preset")
+        val AI_NATURE_ENH = booleanPreferencesKey("ai_nature_enh")
+        val AI_ARCH_ENH = booleanPreferencesKey("ai_arch_enh")
+        val AI_LOW_LIGHT_ENH = booleanPreferencesKey("ai_low_light_enh")
+        val AI_QUALITY = stringPreferencesKey("ai_quality")
+        val AI_BATTERY_SAVING = booleanPreferencesKey("ai_battery_saving")
         val FAVOURITE_FILTERS = stringSetPreferencesKey("favourite_filters")
     }
 
@@ -168,6 +213,18 @@ class SettingsRepository(private val context: Context) {
             p[Keys.GALLERY_LAYOUT] = updated.galleryLayout.name
             p[Keys.GALLERY_COLUMNS] = updated.galleryColumns
             p[Keys.EDITOR_EXPORT_SCALE] = updated.editorDefaultExportScale
+            p[Keys.AI_MASTER_MODE] = updated.aiMasterMode.name
+            p[Keys.AI_AUTO_LIGHTING] = updated.aiAutoLighting
+            p[Keys.AI_SCENE_RECOGNITION] = updated.aiSceneRecognition
+            p[Keys.AI_FACE_ENHANCEMENT] = updated.aiFaceEnhancement
+            p[Keys.AI_BLEMISH_CLEANUP] = updated.aiBlemishCleanup
+            p[Keys.AI_SMART_BLUR] = updated.aiSmartBackgroundBlur
+            p[Keys.AI_BLUR_PRESET] = updated.aiBlurPreset.name
+            p[Keys.AI_NATURE_ENH] = updated.aiNatureEnhancement
+            p[Keys.AI_ARCH_ENH] = updated.aiArchitectureEnhancement
+            p[Keys.AI_LOW_LIGHT_ENH] = updated.aiLowLightEnhancement
+            p[Keys.AI_QUALITY] = updated.aiProcessingQuality.name
+            p[Keys.AI_BATTERY_SAVING] = updated.aiBatterySaving
             p[Keys.FAVOURITE_FILTERS] = updated.favouriteFilterIds
         }
     }
@@ -213,6 +270,18 @@ class SettingsRepository(private val context: Context) {
         galleryLayout = enumOrDefault(p[Keys.GALLERY_LAYOUT], GalleryLayoutMode.GRID),
         galleryColumns = (p[Keys.GALLERY_COLUMNS] ?: 3).coerceIn(2, 5),
         editorDefaultExportScale = (p[Keys.EDITOR_EXPORT_SCALE] ?: 100).coerceIn(25, 100),
+        aiMasterMode = enumOrDefault(p[Keys.AI_MASTER_MODE], AIStrengthMode.NATURAL),
+        aiAutoLighting = p[Keys.AI_AUTO_LIGHTING] ?: true,
+        aiSceneRecognition = p[Keys.AI_SCENE_RECOGNITION] ?: true,
+        aiFaceEnhancement = p[Keys.AI_FACE_ENHANCEMENT] ?: true,
+        aiBlemishCleanup = p[Keys.AI_BLEMISH_CLEANUP] ?: false,
+        aiSmartBackgroundBlur = p[Keys.AI_SMART_BLUR] ?: true,
+        aiBlurPreset = enumOrDefault(p[Keys.AI_BLUR_PRESET], BlurPreset.NATURAL),
+        aiNatureEnhancement = p[Keys.AI_NATURE_ENH] ?: true,
+        aiArchitectureEnhancement = p[Keys.AI_ARCH_ENH] ?: true,
+        aiLowLightEnhancement = p[Keys.AI_LOW_LIGHT_ENH] ?: true,
+        aiProcessingQuality = enumOrDefault(p[Keys.AI_QUALITY], AIProcessingQuality.BALANCED),
+        aiBatterySaving = p[Keys.AI_BATTERY_SAVING] ?: false,
         favouriteFilterIds = p[Keys.FAVOURITE_FILTERS]
             ?: setOf("film_portra", "cine_teal", "bw_silver", "warm_golden"),
     )

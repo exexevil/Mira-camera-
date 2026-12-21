@@ -1,5 +1,12 @@
 package com.example
 
+import com.example.ai.BlurPreset
+import com.example.ai.ImageAnalysisMath
+import com.example.ai.ImageLightingStats
+import com.example.ai.SceneClassifier
+import com.example.ai.SceneEnhancementEngines
+import com.example.ai.SceneType
+import com.example.ai.SubjectSegmentationEngine
 import com.example.camera.CameraCapabilityInspector
 import com.example.camera.CoordinateMapper
 import com.example.camera.FaceBoxSmoother
@@ -249,5 +256,88 @@ class MiraUnitTests {
         val (missingDate, missingTime) = ImageExportHelper.formatDisplayDateTime(null, null)
         assertNull(missingDate)
         assertNull(missingTime)
+    }
+
+    @Test
+    fun `image analysis math accurately identifies dark and green-rich scenes`() {
+        val w = 32
+        val h = 32
+        val darkPixels = IntArray(w * h) { (0xFF shl 24) or (20 shl 16) or (22 shl 8) or 28 }
+        val darkStats = ImageAnalysisMath.analyzePixels(darkPixels, w, h, stride = 1)
+        assertTrue("Expected low-light detection for dark frame", darkStats.isLowLight)
+        assertTrue("Expected very dark detection", darkStats.isVeryDark)
+
+        val forestPixels = IntArray(w * h) { i ->
+            val y = i / w
+            if (y < h / 2) {
+                (0xFF shl 24) or (80 shl 16) or (145 shl 8) or 220 // sky
+            } else {
+                (0xFF shl 24) or (45 shl 16) or (135 shl 8) or 50 // foliage
+            }
+        }
+        val natureStats = ImageAnalysisMath.analyzePixels(forestPixels, w, h, stride = 1)
+        assertTrue("Expected strong greenery ratio", natureStats.greeneryRatio > 0.35f)
+        assertTrue("Expected strong sky ratio", natureStats.skyBlueRatio > 0.35f)
+    }
+
+    @Test
+    fun `guided filter preserves flat and sharp mask edges within valid bounds`() {
+        val w = 24
+        val h = 24
+        val guide = FloatArray(w * h) { i -> if (i % w < w / 2) 0.1f else 0.9f }
+        val coarseMask = FloatArray(w * h) { i -> if (i % w < w / 2) 0.05f else 0.95f }
+        val refined = ImageAnalysisMath.guidedFilterMask(guide, coarseMask, w, h, radius = 3, eps = 0.002f)
+        assertEquals(w * h, refined.size)
+        assertTrue("Refined foreground must stay > 0.80", refined[10 * w + 20] > 0.80f)
+        assertTrue("Refined background must stay < 0.20", refined[10 * w + 2] < 0.20f)
+    }
+
+    @Test
+    fun `scene classifier handles portrait, group, pet, nature, architecture, food, and low-light`() {
+        val balanced = ImageLightingStats(meanLuma = 0.48f, p50Luma = 0.47f)
+
+        val (singleFace, _, _) = SceneClassifier.classify(emptyList(), faceCount = 1, subjectCount = 0, lighting = balanced, primaryFaceArea = 0.08f)
+        assertEquals(SceneType.PORTRAIT, singleFace)
+
+        val (group, _, _) = SceneClassifier.classify(emptyList(), faceCount = 3, subjectCount = 0, lighting = balanced, primaryFaceArea = 0.06f)
+        assertEquals(SceneType.GROUP_PORTRAIT, group)
+
+        val (pet, _, _) = SceneClassifier.classify(listOf("Dog" to 0.88f, "Animal" to 0.72f), faceCount = 0, subjectCount = 1, lighting = balanced)
+        assertEquals(SceneType.PET_ANIMAL, pet)
+
+        val (nature, _, _) = SceneClassifier.classify(listOf("Mountain" to 0.84f, "Sky" to 0.80f), faceCount = 0, subjectCount = 0, lighting = balanced.copy(greeneryRatio = 0.30f))
+        assertEquals(SceneType.NATURE_LANDSCAPE, nature)
+
+        val (arch, _, _) = SceneClassifier.classify(listOf("Building" to 0.85f, "Tower" to 0.76f), faceCount = 0, subjectCount = 0, lighting = balanced)
+        assertEquals(SceneType.ARCHITECTURE, arch)
+
+        val (food, _, _) = SceneClassifier.classify(listOf("Food" to 0.86f, "Dish" to 0.79f), faceCount = 0, subjectCount = 0, lighting = balanced)
+        assertEquals(SceneType.FOOD, food)
+
+        val (night, _, _) = SceneClassifier.classify(emptyList(), faceCount = 0, subjectCount = 0, lighting = ImageLightingStats(meanLuma = 0.14f, p50Luma = 0.12f))
+        assertEquals(SceneType.NIGHT_LOW_LIGHT, night)
+    }
+
+    @Test
+    fun `automatic background blur skips landscapes, architecture, wide groups, and low confidence`() {
+        assertFalse(SubjectSegmentationEngine.shouldAllowAutomaticBlur(SceneType.NATURE_LANDSCAPE, 0, 1, 0.9f))
+        assertFalse(SubjectSegmentationEngine.shouldAllowAutomaticBlur(SceneType.ARCHITECTURE, 0, 1, 0.9f))
+        assertFalse(SubjectSegmentationEngine.shouldAllowAutomaticBlur(SceneType.GROUP_PORTRAIT, 5, 0, 0.9f))
+        assertFalse(SubjectSegmentationEngine.shouldAllowAutomaticBlur(SceneType.PORTRAIT, 1, 0, 0.25f))
+        assertTrue(SubjectSegmentationEngine.shouldAllowAutomaticBlur(SceneType.PORTRAIT, 1, 0, 0.82f))
+        assertTrue(SubjectSegmentationEngine.shouldAllowAutomaticBlur(SceneType.PET_ANIMAL, 0, 1, 0.68f))
+    }
+
+    @Test
+    fun `auto light plan brightens dark image without clipping highlights`() {
+        val dark = ImageLightingStats(meanLuma = 0.18f, p50Luma = 0.16f, p05Luma = 0.03f, shadowClipFraction = 0.18f)
+        val plan = SceneEnhancementEngines.buildAutoLightPlan(dark, strength = 0.85f)
+        assertTrue("Expected positive exposure gain for dark photo", plan.exposureGain > 1.1f)
+        assertTrue("Expected shadow lift", plan.shadowLift > 0.1f)
+
+        val defaultRecipe = EditRecipe()
+        assertFalse(defaultRecipe.toAIEditorOverrides().hasAnyActive)
+        val blurRecipe = defaultRecipe.copy(aiBlurPreset = BlurPreset.NATURAL, aiBlurIntensity = 0.5f)
+        assertTrue(blurRecipe.toAIEditorOverrides().hasAnyActive)
     }
 }

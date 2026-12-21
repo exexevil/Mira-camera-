@@ -2,6 +2,23 @@
 
 All notable changes to **MIRA Camera** will be documented in this file.
 
+## [1.2.0] - 2026-12-21
+
+### Added
+- **MIRA Smart AI — 100% On-Device Computational Photography Engine (`com.example.ai`)**
+  - Added bundled offline ML Kit dependencies: `segmentation-selfie:16.0.0-beta6`, `image-labeling:17.0.9`, and `object-detection:17.0.2` (reusing existing `face-detection:16.1.7`), requiring zero internet, cloud uploads, or Play Services dynamic downloads.
+  - Added `ImageAnalysisMath` with pixel luminance/color/noise/edge stats, `O(W·H)` Fast Guided Filter, edge-preserving bilateral filter, multi-pass separable bokeh blur, and chroma/luma denoising.
+  - Added hybrid `SceneClassifier` covering Portrait, Group Portrait, Pet/Animal, Nature/Landscape, Architecture, Food, Product/Object, Indoor, Night/Low-Light, and General scenes plus lightweight live viewfinder hints.
+  - Added `PortraitEnhancementEngine` with face-aware exposure/backlit/highlight/WB recovery, texture-preserving bilateral skin evening, optional **Natural Blemish Cleanup** with eye/brow/lip exclusion and freckle/mole preservation, and per-face selection in group photos (no identity recognition or shape warping).
+  - Added `SubjectSegmentationEngine` & `BackgroundBlurEngine` separating human ML segmentation from non-human object color-guided matting, with automatic skip rules for landscapes, architecture, wide groups, and low-confidence scenes.
+  - Added restrained single-image `SceneEnhancementEngines` for Auto Lighting, Nature, Architecture, Food/Product, Indoor, and Low-Light recovery.
+- **Camera, Settings & Editor AI Integration**
+  - Non-blocking post-capture AI background worker saving `MIRA_AI_*.jpg` alongside untouched original `MIRA_*.jpg`, with sleek live AI Scene Pill inside the clipped viewfinder frame and quick `AI` mode chip.
+  - Dedicated **MIRA SMART AI (ON-DEVICE)** Settings section with live toggles, mode/blur/quality selectors, battery-saving mode, and bundled model availability status.
+  - Added **AI** tab (`EditorAiWorkbenchPanel`) in the non-destructive Photo Editor with one-tap quick actions, face selector chips, blur presets, sliders, undo/redo, original compare, and backward-compatible JSON persistence in Room.
+- **Tests**
+  - Added pure JVM unit tests for `ImageAnalysisMath`, `FastGuidedFilter`, `SceneClassifier`, blur skip rules, and `AutoLighting`, plus Robolectric tests for legacy/AI `EditRecipe` JSON round-trips and non-mutating `MiraAIEngine` processing.
+
 ## [1.1.0] - 2026-12-21
 
 ### Added

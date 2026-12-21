@@ -17,6 +17,15 @@
 - **Video Recording**: Supported resolution detection (`SD`/`HD`/`FHD`/`UHD 4K`), video stabilization detection when supported by the sensor, recording timer and tally badge, pause/resume, optional audio recording, and flash/torch support.
 - **Capture Extras**: Self-timer (`3s`/`5s`/`10s`), hold-shutter burst capture, aspect ratio switching with matching capture crop, genuine EXIF capture timestamps + timezone offsets, optional foreground GPS tagging (OFF by default), and hardware volume-button shutter/zoom.
 
+### MIRA Smart AI (100% On-Device & Offline)
+- **Zero Cloud, Zero Uploads, Zero Biometric Identity**: All scene analysis, face diagnostics, segmentation, and enhancement run locally using bundled ML Kit models and pure-Kotlin computational photography — no internet permission, no accounts, and no Play Services dynamic downloads required.
+- **Hybrid Scene Recognition**: Combines bundled **ML Kit Image Labeling (`17.0.9`)**, face count, object detection, and real photometric statistics to distinguish **Human Portrait, Group Portrait, Pet / Animal, Nature & Landscape, Architecture, Food, Product / Object, Indoor, Night / Low-Light**, and **General** scenes.
+- **Intelligent Portrait Enhancement**: Reuses bundled **ML Kit Face Detection (`16.1.7`)** for backlit/shadow/highlight recovery, gentle edge-preserving bilateral skin evening (retaining micro-texture), optional **Natural Blemish Cleanup** with eye/brow/lip exclusion and a freckle/mole preservation slider, and per-face selection in group photos. Never alters facial shape or identity.
+- **Responsible Subject Segmentation & Bokeh**: Uses bundled **ML Kit Selfie Segmentation (`16.0.0-beta6`)** strictly for human subjects, and **ML Kit Object Detection (`17.0.2`)** + border-background color-likelihood matting refined with an `O(W·H)` **Fast Guided Filter** for pets/objects. Automatically skips blur on landscapes, architecture, wide groups, and low-confidence masks.
+- **Scene-Aware Auto Lighting & Enhancement**: Restrained single-image engines for Auto Lighting, Nature (foliage/sky/haze), Architecture (realistic tones & crisp lines), Indoor/Food/Product, and Low-Light (chroma/luma denoising while preserving night mood).
+- **Non-Blocking Post-Capture Workflow**: The shutter never waits for AI. Original `MIRA_*.jpg` is saved first; optional background processing saves an enhanced `MIRA_AI_*.jpg` copy alongside it with full EXIF preserved.
+- **Dedicated Settings & Editor AI Tab**: Full controls (`Automatic`, `Natural`, `Subtle`, `Strong`, `Off`, `Fast`/`Balanced`/`High` quality, battery-saving mode) plus one-tap **AI Quick Actions** and sliders inside the non-destructive Photo Editor.
+
 ### Live Filter Engine (28 Presets, 10 Categories)
 - Categories: **Natural, Warm, Cool, Film, Cinematic, Vintage, Soft, Black & White, Portrait, Artistic** (plus **All** and **Saved** favourites).
 - Real-time GPU preview on Android 12+ via `RenderEffect.createColorFilterEffect` (with lightweight fallback tint on older APIs).
@@ -49,20 +58,21 @@
 ## Architecture & Tech Stack
 - **Language**: Kotlin
 - **UI**: Jetpack Compose + Material 3 + custom dark graphite glassmorphism (`Space Grotesk`, `Plus Jakarta Sans`, `JetBrains Mono`)
-- **Camera**: AndroidX CameraX `1.6.2` (`core`, `camera2`, `lifecycle`, `video`, `view`, `extensions`) + bundled ML Kit Face Detection `16.1.7`
+- **Camera**: AndroidX CameraX `1.6.2` (`core`, `camera2`, `lifecycle`, `video`, `view`, `extensions`) + bundled ML Kit **Face Detection `16.1.7`**, **Selfie Segmentation `16.0.0-beta6`**, **Image Labeling `17.0.9`**, and **Object Detection `17.0.2`**
 - **Storage**: Scoped `MediaStore`, `DataStore Preferences` (settings), `Room` (favourites, non-destructive edit recipes, custom presets)
-- **Imaging**: `Coil` + `coil-video`, `AndroidX ExifInterface 1.4.2`, off-thread `ColorMatrix` / LUT / convolution processing
+- **Imaging**: `Coil` + `coil-video`, `AndroidX ExifInterface 1.4.2`, off-thread `ColorMatrix` / LUT / guided-filter / bilateral / bokeh processing
 - **Location (Optional, OFF by default)**: Zero-bloat foreground Android `LocationManager` (`FUSED_PROVIDER` on API 31+, GPS, Network) — never background
 - **Navigation**: Navigation Compose (`camera`, `gallery`, `viewer/{index}`, `editor?uri={uri}`, `settings`)
 
 Packages under `app/src/main/java/com/example/`:
+- `ai/` — Offline computational photography engine: `AIModels`, `ImageAnalysisMath` (guided filter, bilateral, bokeh, denoise), `SceneClassifier`, `SubjectSegmentationEngine`, `PortraitEnhancementEngine`, `BackgroundBlurEngine`, `SceneEnhancementEngines`, `MiraAIEngine`
 - `core/` — Settings DataStore, haptics, scoped permissions, foreground `LocationHelper`, MediaStore export & verified EXIF timestamp/GPS helpers
 - `data/` — Room database & MediaStore repository
 - `filters/` — 28-preset catalog & unified `FilterProcessor`
-- `camera/` — Hardware capability inspector, `CoordinateMapper` & `FaceBoxSmoother`, ML Kit + ITU-R BT.601 YUV telemetry analyzer, CameraX `UseCaseGroup`/`ViewPort` engine, Pro panel, Filter strip, Overlays
+- `camera/` — Hardware capability inspector, `CoordinateMapper` & `FaceBoxSmoother`, ML Kit + ITU-R BT.601 YUV telemetry analyzer, CameraX `UseCaseGroup`/`ViewPort` engine, Pro panel, Filter strip, live AI scene pill, Overlays
 - `gallery/` — Timeline grid, albums, selection mode, full-screen viewer, verified EXIF/GPS sheet with Maps launcher & video player
-- `editor/` — Non-destructive recipe model, processor, undo/redo studio screen
-- `settings/` — Persistent customization & privacy controls
+- `editor/` — Non-destructive recipe model (with backward-compatible AI fields), processor, `EditorAiWorkbenchPanel`, undo/redo studio screen
+- `settings/` — Persistent customization, MIRA Smart AI controls, bundled model status, & privacy controls
 - `ui/theme/` — Centralized dark graphite & amber brass design tokens and glass components
 
 ---
@@ -97,3 +107,4 @@ Generated Debug APK path: `app/build/outputs/apk/debug/app-debug.apk`.
 ## Known Hardware Limitations
 - Vendor CameraX Extensions (`Portrait/Bokeh`, `Night`, `HDR`) and manual Camera2 controls (`ISO`, `Shutter Speed`, `Manual Focus`, `RAW/DNG`) depend on what each device's camera HAL exposes. Unsupported options are detected dynamically and disabled gracefully so capture always remains reliable.
 - Real-time GPU `RenderEffect` preview filtering requires Android 12 (API 31+); API 24–30 devices show a lightweight tint preview while still saving the exact full ColorMatrix filter result on capture.
+- MIRA Smart AI uses **single-image** computational enhancement (not multi-frame RAW HDR stacking or cloud generative AI). Non-human pet/object bokeh uses bounding-box color-guided matting refined by a Fast Guided Filter and is automatically skipped when subject-background contrast is low.

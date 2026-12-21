@@ -1,5 +1,7 @@
 package com.example.editor
 
+import com.example.ai.AIEditorOverrides
+import com.example.ai.BlurPreset
 import org.json.JSONObject
 
 enum class CropAspectPreset(val label: String, val ratio: Float?) {
@@ -30,6 +32,7 @@ data class HslAdjustment(
 )
 
 enum class EditorCategory(val label: String) {
+    AI("AI"),
     CROP("Crop"),
     LIGHT("Light"),
     COLOR("Color"),
@@ -82,9 +85,38 @@ data class EditRecipe(
     // Integrated MIRA Filter Engine
     val filterId: String = "natural_pure",
     val filterIntensity: Float = 0.85f,
+    // Non-destructive MIRA Smart AI (100% On-Device)
+    val aiAutoEnhance: Float = 0f,
+    val aiAutoLight: Float = 0f,
+    val aiPortraitEnhance: Float = 0f,
+    val aiBlemishCleanup: Float = 0f,
+    val aiPreserveMarks: Float = 0.72f,
+    val aiSelectedFaceIndex: Int = -1,
+    val aiBlurPreset: BlurPreset = BlurPreset.OFF,
+    val aiBlurIntensity: Float = 0f,
+    val aiNatureEnhance: Float = 0f,
+    val aiArchitectureEnhance: Float = 0f,
+    val aiPetEnhance: Float = 0f,
+    val aiLowLightRecovery: Float = 0f,
+    val aiDetectedScene: String = "",
 ) {
     val isIdentity: Boolean
         get() = this == EditRecipe()
+
+    fun toAIEditorOverrides(): AIEditorOverrides = AIEditorOverrides(
+        autoEnhance = aiAutoEnhance,
+        autoLight = aiAutoLight,
+        portraitEnhance = aiPortraitEnhance,
+        blemishCleanup = aiBlemishCleanup,
+        preserveMarks = aiPreserveMarks,
+        selectedFaceIndex = aiSelectedFaceIndex,
+        blurPreset = aiBlurPreset,
+        blurIntensity = aiBlurIntensity,
+        natureEnhance = aiNatureEnhance,
+        architectureEnhance = aiArchitectureEnhance,
+        petEnhance = aiPetEnhance,
+        lowLightRecovery = aiLowLightRecovery,
+    )
 
     fun hasGeometricChanges(): Boolean =
         cropLeft > 0.005f || cropTop > 0.005f || cropRight < 0.995f || cropBottom < 0.995f ||
@@ -134,12 +166,27 @@ data class EditRecipe(
         o.put("gradeH", gradeHighlightHue.toDouble())
         o.put("filterId", filterId)
         o.put("filterIntensity", filterIntensity.toDouble())
+        o.put("aiAuto", aiAutoEnhance.toDouble())
+        o.put("aiLight", aiAutoLight.toDouble())
+        o.put("aiPortrait", aiPortraitEnhance.toDouble())
+        o.put("aiBlemish", aiBlemishCleanup.toDouble())
+        o.put("aiMarks", aiPreserveMarks.toDouble())
+        o.put("aiFaceIdx", aiSelectedFaceIndex)
+        o.put("aiBlurPreset", aiBlurPreset.name)
+        o.put("aiBlurInt", aiBlurIntensity.toDouble())
+        o.put("aiNature", aiNatureEnhance.toDouble())
+        o.put("aiArch", aiArchitectureEnhance.toDouble())
+        o.put("aiPet", aiPetEnhance.toDouble())
+        o.put("aiLowLight", aiLowLightRecovery.toDouble())
+        o.put("aiScene", aiDetectedScene)
         return o.toString()
     }
 
     companion object {
         fun fromJson(raw: String): EditRecipe = runCatching {
             val o = JSONObject(raw)
+            val blurPresetName = o.optString("aiBlurPreset", BlurPreset.OFF.name)
+            val blurPreset = runCatching { BlurPreset.valueOf(blurPresetName) }.getOrDefault(BlurPreset.OFF)
             EditRecipe(
                 cropLeft = o.optDouble("cropLeft", 0.0).toFloat(),
                 cropTop = o.optDouble("cropTop", 0.0).toFloat(),
@@ -175,6 +222,19 @@ data class EditRecipe(
                 gradeHighlightHue = o.optDouble("gradeH", 0.0).toFloat(),
                 filterId = o.optString("filterId", "natural_pure"),
                 filterIntensity = o.optDouble("filterIntensity", 0.85).toFloat(),
+                aiAutoEnhance = o.optDouble("aiAuto", 0.0).toFloat(),
+                aiAutoLight = o.optDouble("aiLight", 0.0).toFloat(),
+                aiPortraitEnhance = o.optDouble("aiPortrait", 0.0).toFloat(),
+                aiBlemishCleanup = o.optDouble("aiBlemish", 0.0).toFloat(),
+                aiPreserveMarks = o.optDouble("aiMarks", 0.72).toFloat(),
+                aiSelectedFaceIndex = o.optInt("aiFaceIdx", -1),
+                aiBlurPreset = blurPreset,
+                aiBlurIntensity = o.optDouble("aiBlurInt", 0.0).toFloat(),
+                aiNatureEnhance = o.optDouble("aiNature", 0.0).toFloat(),
+                aiArchitectureEnhance = o.optDouble("aiArch", 0.0).toFloat(),
+                aiPetEnhance = o.optDouble("aiPet", 0.0).toFloat(),
+                aiLowLightRecovery = o.optDouble("aiLowLight", 0.0).toFloat(),
+                aiDetectedScene = o.optString("aiScene", ""),
             )
         }.getOrDefault(EditRecipe())
     }

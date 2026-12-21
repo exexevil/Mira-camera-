@@ -5,6 +5,11 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ai.AIAnalysisResult
+import com.example.ai.AIProcessingQuality
+import com.example.ai.BlurPreset
+import com.example.ai.MiraAIEngine
+import com.example.ai.SceneType
 import com.example.core.ImageExportHelper
 import com.example.core.ImageFormatOption
 import com.example.core.MiraSettings
@@ -31,10 +36,12 @@ data class EditorUiState(
     val isLoading: Boolean = true,
     val isProcessing: Boolean = false,
     val isExporting: Boolean = false,
+    val isAnalyzingAi: Boolean = false,
+    val aiAnalysis: AIAnalysisResult? = null,
     val originalPreview: Bitmap? = null,
     val renderedPreview: Bitmap? = null,
     val recipe: EditRecipe = EditRecipe(),
-    val activeCategory: EditorCategory = EditorCategory.LIGHT,
+    val activeCategory: EditorCategory = EditorCategory.AI,
     val selectedHslChannel: HslChannel = HslChannel.RED,
     val compareOriginal: Boolean = false,
     val canUndo: Boolean = false,
@@ -52,6 +59,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     private val dao = MiraDatabase.getInstance(application).miraDao()
     private val settingsRepo = SettingsRepository(application)
+    private val aiEngine = MiraAIEngine()
 
     private val _uiState = MutableStateFlow(EditorUiState())
     val uiState: StateFlow<EditorUiState> = _uiState.asStateFlow()
@@ -59,6 +67,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private val undoStack = ArrayDeque<EditRecipe>()
     private val redoStack = ArrayDeque<EditRecipe>()
     private var renderJob: Job? = null
+    private var analyzeJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -85,6 +94,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update {
                 it.copy(
                     isLoading = false,
+                    isAnalyzingAi = proxy != null,
+                    aiAnalysis = null,
                     originalPreview = proxy,
                     renderedPreview = proxy,
                     recipe = initialRecipe,
@@ -92,7 +103,33 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                     canRedo = false,
                 )
             }
+            if (proxy != null) {
+                runAiAnalysis(proxy, initialRecipe)
+            }
             scheduleRender(initialRecipe)
+        }
+    }
+
+    private fun runAiAnalysis(bitmap: Bitmap, currentRecipe: EditRecipe) {
+        analyzeJob?.cancel()
+        analyzeJob = viewModelScope.launch {
+            val quality = _uiState.value.settings.toAIProcessingSettings().effectiveQuality()
+            val result = aiEngine.analyze(
+                source = bitmap,
+                quality = quality,
+                enableSegmentation = true,
+            )
+            _uiState.update { curr ->
+                val updatedRecipe = curr.recipe.copy(aiDetectedScene = result.sceneType.label)
+                curr.copy(
+                    isAnalyzingAi = false,
+                    aiAnalysis = result,
+                    recipe = if (curr.recipe.aiDetectedScene.isBlank()) updatedRecipe else curr.recipe,
+                )
+            }
+            if (currentRecipe.toAIEditorOverrides().hasAnyActive) {
+                scheduleRender(_uiState.value.recipe)
+            }
         }
     }
 
@@ -166,8 +203,86 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun resetAll() {
-        updateRecipe(pushHistory = true) { EditRecipe() }
+        updateRecipe(pushHistory = true) {
+            EditRecipe(aiDetectedScene = _uiState.value.aiAnalysis?.sceneType?.label.orEmpty())
+        }
         showToast("Adjustments reset")
+    }
+
+    // --- One-tap MIRA AI Quick Actions ---
+    fun applyAiAutoEnhance() {
+        val analysis = _uiState.value.aiAnalysis
+        val scene = analysis?.sceneType ?: SceneType.GENERAL
+        updateRecipe(pushHistory = true) { r ->
+            r.copy(
+                aiAutoEnhance = if (r.aiAutoEnhance > 0.1f) 0f else 0.72f,
+                aiAutoLight = if (r.aiAutoLight > 0.1f && r.aiAutoEnhance > 0.1f) 0f else 0.65f,
+                aiPortraitEnhance = if (analysis?.hasFaces == true) 0.70f else r.aiPortraitEnhance,
+                aiNatureEnhance = if (scene == SceneType.NATURE_LANDSCAPE) 0.72f else r.aiNatureEnhance,
+                aiArchitectureEnhance = if (scene == SceneType.ARCHITECTURE) 0.70f else r.aiArchitectureEnhance,
+                aiLowLightRecovery = if (scene == SceneType.NIGHT_LOW_LIGHT || analysis?.lighting?.isLowLight == true) 0.72f else r.aiLowLightRecovery,
+            )
+        }
+        showToast("Applied AI ${scene.label}")
+    }
+
+    fun applyAiAutoLight() {
+        updateRecipe(pushHistory = true) { it.copy(aiAutoLight = if (it.aiAutoLight > 0.1f) 0f else 0.80f) }
+        showToast("Auto Light updated")
+    }
+
+    fun applyAiPortrait() {
+        val hasFaces = _uiState.value.aiAnalysis?.hasFaces == true
+        if (!hasFaces) {
+            showToast("No face detected in this photo")
+            return
+        }
+        updateRecipe(pushHistory = true) { it.copy(aiPortraitEnhance = if (it.aiPortraitEnhance > 0.1f) 0f else 0.75f) }
+        showToast("Portrait enhancement updated")
+    }
+
+    fun applyAiBlemishCleanup() {
+        val hasFaces = _uiState.value.aiAnalysis?.hasFaces == true
+        if (!hasFaces) {
+            showToast("No face detected for blemish cleanup")
+            return
+        }
+        updateRecipe(pushHistory = true) { it.copy(aiBlemishCleanup = if (it.aiBlemishCleanup > 0.1f) 0f else 0.55f) }
+        showToast("Natural blemish cleanup updated")
+    }
+
+    fun applyAiBlurPreset(preset: BlurPreset) {
+        val analysis = _uiState.value.aiAnalysis
+        if (preset != BlurPreset.OFF && (analysis == null || !analysis.hasUsableMask)) {
+            showToast(analysis?.blurSkipReason ?: "No confident subject mask available")
+            return
+        }
+        updateRecipe(pushHistory = true) {
+            it.copy(
+                aiBlurPreset = preset,
+                aiBlurIntensity = preset.defaultIntensity,
+            )
+        }
+    }
+
+    fun selectAiFace(index: Int) {
+        updateRecipe(pushHistory = true) { it.copy(aiSelectedFaceIndex = index) }
+    }
+
+    fun applyAiNature() {
+        updateRecipe(pushHistory = true) { it.copy(aiNatureEnhance = if (it.aiNatureEnhance > 0.1f) 0f else 0.75f) }
+    }
+
+    fun applyAiArchitecture() {
+        updateRecipe(pushHistory = true) { it.copy(aiArchitectureEnhance = if (it.aiArchitectureEnhance > 0.1f) 0f else 0.75f) }
+    }
+
+    fun applyAiPet() {
+        updateRecipe(pushHistory = true) { it.copy(aiPetEnhance = if (it.aiPetEnhance > 0.1f) 0f else 0.75f) }
+    }
+
+    fun applyAiLowLight() {
+        updateRecipe(pushHistory = true) { it.copy(aiLowLightRecovery = if (it.aiLowLightRecovery > 0.1f) 0f else 0.78f) }
     }
 
     fun saveCustomPreset(name: String) {
@@ -221,11 +336,18 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 val maxDim = (3600 * (scalePercent.coerceIn(25, 100) / 100f)).toInt().coerceAtLeast(800)
                 val fullSrc = ImageExportHelper.decodeSampledBitmap(getApplication(), uri, maxDimension = maxDim)
                     ?: return@withContext null
+                val exportAnalysis = if (recipe.toAIEditorOverrides().hasAnyActive) {
+                    _uiState.value.aiAnalysis ?: aiEngine.analyze(fullSrc, AIProcessingQuality.BALANCED, enableSegmentation = true)
+                } else {
+                    null
+                }
                 val processed = EditorProcessor.render(
                     source = fullSrc,
                     recipe = recipe,
                     customPresets = presets,
                     highQualityEffects = true,
+                    aiAnalysis = exportAnalysis,
+                    aiEngine = aiEngine,
                 )
                 val exportedResult = ImageExportHelper.saveBitmapToMediaStore(
                     context = getApplication(),
@@ -262,12 +384,15 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             delay(35L)
             _uiState.update { it.copy(isProcessing = true) }
             val presets = _uiState.value.customPresets
+            val analysis = _uiState.value.aiAnalysis
             val rendered = withContext(Dispatchers.Default) {
                 EditorProcessor.render(
                     source = original,
                     recipe = recipe,
                     customPresets = presets,
                     highQualityEffects = true,
+                    aiAnalysis = analysis,
+                    aiEngine = aiEngine,
                 )
             }
             _uiState.update { it.copy(renderedPreview = rendered, isProcessing = false) }
@@ -280,5 +405,12 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             delay(2000L)
             _uiState.update { it.copy(toastMessage = null) }
         }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        renderJob?.cancel()
+        analyzeJob?.cancel()
+        aiEngine.close()
     }
 }
