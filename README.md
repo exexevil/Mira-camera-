@@ -1,3 +1,34 @@
+<div align="center">
+
+<img src="docs/assets/screenshots/hero-alpine-dusk.jpg" alt="MIRA Camera — illustrative alpine landscape banner" width="100%">
+
+# MIRA Camera
+
+### Capture more. Create better.
+
+A privacy-first Android photography workspace for camera controls, on-device AI, creative filters, a built-in gallery, photo editing and document scanning.
+
+[**Open the website ↗**](https://exexevil.github.io/Mira-camera-/) · [**Explore Android builds ↗**](https://github.com/exexevil/Mira-camera-/actions/workflows/android-debug.yml) · [**View source ↗**](https://github.com/exexevil/Mira-camera-)
+
+[![MIRA Camera Debug APK](https://github.com/exexevil/Mira-camera-/actions/workflows/android-debug.yml/badge.svg)](https://github.com/exexevil/Mira-camera-/actions/workflows/android-debug.yml)
+[![Website](https://img.shields.io/badge/Website-MIRA%20Camera-d5ae72?style=flat-square)](https://exexevil.github.io/Mira-camera-/)
+
+</div>
+
+> **Image note:** The banner and photography showcase are illustrative visuals, not verified MIRA Camera captures. The application screenshots below are genuine images from the app.
+
+## Inside MIRA Camera
+
+| Camera · Photo mode | Pro controls | Night mode |
+|:--:|:--:|:--:|
+| <img src="docs/assets/screenshots/mira-camera-photo.png" alt="Actual MIRA Camera photo mode" width="190"> | <img src="docs/assets/screenshots/mira-camera-pro.png" alt="Actual MIRA Camera Pro control panel" width="190"> | <img src="docs/assets/screenshots/mira-camera-night.png" alt="Actual MIRA Camera night mode" width="190"> |
+
+| Filter browser | Gallery | AI photo editor |
+|:--:|:--:|:--:|
+| <img src="docs/assets/screenshots/mira-camera-filters.png" alt="Actual MIRA Camera filter selection interface" width="190"> | <img src="docs/assets/screenshots/mira-gallery-grid.png" alt="Actual MIRA Camera gallery grid" width="190"> | <img src="docs/assets/screenshots/mira-editor-ai.png" alt="Actual MIRA Camera AI editor interface" width="190"> |
+
+---
+
 # MIRA Camera
 
 [![MIRA Camera Debug APK](https://github.com/exexevil/Mira-camera-/actions/workflows/android-debug.yml/badge.svg)](https://github.com/exexevil/Mira-camera-/actions/workflows/android-debug.yml)
