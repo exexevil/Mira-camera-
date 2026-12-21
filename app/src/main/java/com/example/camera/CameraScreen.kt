@@ -36,6 +36,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -64,7 +65,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.GridOn
@@ -84,6 +84,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -91,6 +92,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -98,6 +100,7 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -217,6 +220,9 @@ fun CameraScreen(
     }
 
     var filterPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var previewViewSize by remember { mutableStateOf(0 to 0) }
+    var isLandscapeFrame by remember { mutableStateOf(false) }
+    var lastFaceMeterTimeMs by remember { mutableLongStateOf(0L) }
 
     // Periodically sample low-res live viewfinder bitmap for accurate filter carousel thumbnails
     LaunchedEffect(state.isReady, state.showFilterDrawer) {
@@ -226,7 +232,14 @@ fun CameraScreen(
                     val bmp = previewView.bitmap
                     if (bmp != null && bmp.width > 16 && bmp.height > 16) {
                         val scaled = Bitmap.createScaledBitmap(bmp, 128, 128, true)
+                        val old = filterPreviewBitmap
                         filterPreviewBitmap = scaled
+                        if (old != null && old !== scaled && !old.isRecycled) {
+                            old.recycle()
+                        }
+                        if (bmp !== scaled && !bmp.isRecycled) {
+                            bmp.recycle()
+                        }
                     }
                 }
             }
@@ -234,23 +247,54 @@ fun CameraScreen(
         }
     }
 
+    DisposableEffect(Unit) {
+        onDispose {
+            filterPreviewBitmap?.takeIf { !it.isRecycled }?.recycle()
+            filterPreviewBitmap = null
+        }
+    }
+
     val frameAnalyzer = remember {
         MiraFrameAnalyzer(
+            isFaceTrackingEnabled = {
+                val s = viewModel.uiState.value
+                s.settings.faceTrackingEnabled && s.mode != ShootingMode.VIDEO
+            },
             isHistogramEnabled = { viewModel.uiState.value.settings.showHistogram },
             isPeakingEnabled = { viewModel.uiState.value.settings.showFocusPeaking },
             isZebraEnabled = { viewModel.uiState.value.settings.showZebraStripes },
             isFrontCamera = { viewModel.uiState.value.lensFacing == CameraSelector.LENS_FACING_FRONT },
+            getPreviewSize = { previewViewSize },
+            onFacesUpdated = { faces -> viewModel.updateTrackedFaces(faces) },
             onTelemetry = { frame -> viewModel.updateTelemetry(frame) },
-            onThumbnailSample = { },
         )
     }
 
-    // Rebind CameraX whenever core session configuration changes
+    DisposableEffect(frameAnalyzer) {
+        onDispose { frameAnalyzer.close() }
+    }
+
+    // Optional throttled face-priority AE/AF metering when enabled and no manual tap lock is active
+    LaunchedEffect(state.trackedFaces, state.settings.facePriorityFocus, state.focusPoint, state.mode) {
+        if (!state.settings.facePriorityFocus || state.focusPoint != null || state.mode == ShootingMode.VIDEO) {
+            return@LaunchedEffect
+        }
+        val primaryFace = state.trackedFaces.maxByOrNull { it.rect.width * it.rect.height }
+            ?: return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        if (now - lastFaceMeterTimeMs >= 2200L) {
+            lastFaceMeterTimeMs = now
+            viewModel.engine.meterOnFace(previewView, primaryFace.rect)
+        }
+    }
+
+    // Rebind CameraX whenever core session configuration or orientation changes
     LaunchedEffect(
         state.isReady,
         state.lensFacing,
         state.mode,
         state.aspectRatio,
+        isLandscapeFrame,
         state.videoQualityLabel,
         state.settings.highQualityCapture,
     ) {
@@ -261,6 +305,8 @@ fun CameraScreen(
             lensFacing = state.lensFacing,
             mode = state.mode,
             aspectRatio = state.aspectRatio,
+            isLandscape = isLandscapeFrame,
+            nativeSensorAspectMajor = state.capabilities.nativeSensorAspectMajor,
             flashMode = state.flashMode,
             highQuality = state.settings.highQualityCapture,
             videoQualityLabel = state.videoQualityLabel,
@@ -296,288 +342,246 @@ fun CameraScreen(
     }
     val isOriginalFilter = state.activeFilter.id == "natural_pure" || state.filterIntensity <= 0.01f
 
-    val topScrim = remember {
-        Brush.verticalGradient(listOf(Color(0x9908090C), Color.Transparent))
-    }
-    val bottomScrim = remember {
-        Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC08090C)))
-    }
-
-    Box(
+    // Root layout uses pure #000000 black so all unused area outside the preview frame stays true black
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MiraObsidian)
+            .background(Color.Black),
     ) {
-        // 1. Live Camera Viewfinder with GPU filter & full gesture layer
-        AndroidView(
-            factory = { previewView },
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isOriginalFilter) {
-                        renderEffect = RenderEffect.createColorFilterEffect(
-                            android.graphics.ColorMatrixColorFilter(activeMatrix)
-                        ).asComposeRenderEffect()
-                    } else {
-                        renderEffect = null
-                    }
-                }
-                .pointerInput(state.settings.enableAdvancedGestures, state.capabilities.maxZoomRatio) {
-                    // Two-finger pinch-to-zoom
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
-                        do {
-                            val event = awaitPointerEvent()
-                            if (event.changes.size >= 2) {
-                                val zoomChange = event.calculateZoom()
-                                if (zoomChange != 1f) {
-                                    viewModel.setZoom(viewModel.uiState.value.zoomRatio * zoomChange)
-                                    event.changes.forEach { it.consume() }
-                                }
-                            }
-                        } while (event.changes.any { it.pressed })
-                    }
-                }
-                .pointerInput(state.settings.enableDoubleTapZoomReset, state.settings.enableHaptics) {
-                    detectTapGestures(
-                        onTap = { offset ->
-                            viewModel.dismissOverlays()
-                            viewModel.setFocusPoint(offset.x, offset.y, lock = false)
-                            viewModel.engine.focusAtPoint(previewView, offset.x, offset.y, lockAeAf = false)
-                            MiraHaptics.tick(context, state.settings.enableHaptics)
-                        },
-                        onLongPress = { offset ->
-                            if (state.settings.enableAdvancedGestures) {
-                                viewModel.setFocusPoint(offset.x, offset.y, lock = true)
-                                viewModel.engine.focusAtPoint(previewView, offset.x, offset.y, lockAeAf = true)
-                                viewModel.showToast("AE/AF Locked")
-                                MiraHaptics.lock(context, state.settings.enableHaptics)
-                            }
-                        },
-                        onDoubleTap = {
-                            if (state.settings.enableDoubleTapZoomReset) {
-                                viewModel.resetZoom()
-                                viewModel.showToast("Zoom 1.0×")
-                                MiraHaptics.tick(context, state.settings.enableHaptics)
-                            }
-                        },
-                    )
-                }
-                .pointerInput(state.settings.enableSwipeModeSwitch) {
-                    if (!state.settings.enableSwipeModeSwitch) return@pointerInput
-                    var accumulatedX = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = { accumulatedX = 0f },
-                        onHorizontalDrag = { _, dragAmount -> accumulatedX += dragAmount },
-                        onDragEnd = {
-                            if (accumulatedX > 95f) {
-                                viewModel.stepMode(-1)
-                                MiraHaptics.tick(context, state.settings.enableHaptics)
-                            } else if (accumulatedX < -95f) {
-                                viewModel.stepMode(1)
-                                MiraHaptics.tick(context, state.settings.enableHaptics)
-                            }
-                        },
-                    )
-                },
-        )
-
-        // Subtle tint indicator fallback for API 24–30 devices where RenderEffect isn't available
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && !isOriginalFilter) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(state.activeFilter.badgeColor.copy(alpha = 0.09f * state.filterIntensity))
-            )
-        }
-
-        // 2. Optical Viewfinder Overlays
-        CompositionGridOverlay(
-            gridType = state.settings.gridOverlay,
-            showAspectGuide = state.settings.showAspectGuide,
-            aspectRatio = state.aspectRatio,
-        )
-        if (state.settings.showHorizonLevel) {
-            HorizonLevelOverlay(
-                angleDegrees = state.levelDegrees,
-                autoLevelAssist = state.settings.autoLevelAssist,
-            )
-        }
-        TelemetryPointsOverlay(
-            telemetry = state.telemetry,
-            showFocusPeaking = state.settings.showFocusPeaking,
-            showZebra = state.settings.showZebraStripes,
-        )
-        FocusReticleOverlay(focusPoint = state.focusPoint)
-
-        // Edge scrims for legibility without covering the viewfinder
-        Box(
+        // 1. Top Control Bar on pure black margin
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(140.dp)
-                .background(topScrim)
-                .align(Alignment.TopCenter)
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(250.dp)
-                .background(bottomScrim)
-                .align(Alignment.BottomCenter)
-        )
-
-        // Capture shutter flash feedback
-        if (flashAlpha > 0.01f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(flashAlpha)
-                    .background(Color.White)
-            )
-        }
-
-        // 3. Top Floating Control Bar
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
+                .background(Color.Black)
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-                .align(Alignment.TopCenter),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                MiraGlassIconButton(
-                    icon = when (state.flashMode) {
-                        FlashModeOption.OFF -> Icons.Filled.FlashOff
-                        FlashModeOption.AUTO -> Icons.Filled.FlashAuto
-                        FlashModeOption.ON -> Icons.Filled.FlashOn
-                        FlashModeOption.TORCH -> Icons.Filled.Highlight
-                    },
-                    contentDescription = "Flash mode ${state.flashMode.label}",
-                    selected = state.flashMode != FlashModeOption.OFF,
-                    enabled = state.capabilities.hasFlash,
-                    tag = "flash_button",
-                    onClick = {
-                        viewModel.cycleFlashMode()
-                        MiraHaptics.tick(context, state.settings.enableHaptics)
-                    },
-                )
+            MiraGlassIconButton(
+                icon = when (state.flashMode) {
+                    FlashModeOption.OFF -> Icons.Filled.FlashOff
+                    FlashModeOption.AUTO -> Icons.Filled.FlashAuto
+                    FlashModeOption.ON -> Icons.Filled.FlashOn
+                    FlashModeOption.TORCH -> Icons.Filled.Highlight
+                },
+                contentDescription = "Flash mode ${state.flashMode.label}",
+                selected = state.flashMode != FlashModeOption.OFF,
+                enabled = state.capabilities.hasFlash,
+                tag = "flash_button",
+                onClick = {
+                    viewModel.cycleFlashMode()
+                    MiraHaptics.tick(context, state.settings.enableHaptics)
+                },
+            )
 
-                MiraPillBadge(
-                    label = if (state.mode == ShootingMode.VIDEO) state.videoQualityLabel else state.aspectRatio.label,
-                    onClick = {
-                        if (state.mode == ShootingMode.VIDEO) {
-                            val opts = state.capabilities.supportedVideoQualities
-                            val next = opts[(opts.indexOf(state.videoQualityLabel) + 1) % opts.size]
-                            viewModel.setVideoQuality(next)
-                        } else {
-                            viewModel.cycleAspectRatio()
-                        }
-                        MiraHaptics.tick(context, state.settings.enableHaptics)
-                    },
-                )
-
-                MiraGlassIconButton(
-                    icon = Icons.Filled.Timer,
-                    contentDescription = "Timer ${state.timerSeconds}s",
-                    selected = state.timerSeconds > 0,
-                    tag = "timer_button",
-                    onClick = {
-                        viewModel.cycleTimer()
-                        MiraHaptics.tick(context, state.settings.enableHaptics)
-                    },
-                )
-
-                MiraGlassIconButton(
-                    icon = Icons.Outlined.GridOn,
-                    contentDescription = "Grid overlay ${state.settings.gridOverlay.label}",
-                    selected = state.settings.gridOverlay != com.example.core.GridOverlayType.NONE,
-                    tag = "grid_button",
-                    onClick = {
-                        viewModel.cycleGridOverlay()
-                        MiraHaptics.tick(context, state.settings.enableHaptics)
-                    },
-                )
-
-                MiraGlassIconButton(
-                    icon = Icons.Filled.Tune,
-                    contentDescription = "Quick overlays and tools",
-                    selected = state.showQuickSettings,
-                    tag = "quick_tools_button",
-                    onClick = {
-                        viewModel.toggleQuickSettings()
-                        MiraHaptics.tick(context, state.settings.enableHaptics)
-                    },
-                )
-
-                MiraGlassIconButton(
-                    icon = Icons.Outlined.Settings,
-                    contentDescription = "Open settings",
-                    tag = "settings_button",
-                    onClick = onOpenSettings,
-                )
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // Quick tool drawer (Histogram, Focus Peaking, Zebra, Horizon, Aspect Guide)
-            AnimatedVisibility(
-                visible = state.showQuickSettings,
-                enter = fadeIn() + slideInVertically { -it / 2 },
-                exit = fadeOut() + slideOutVertically { -it / 2 },
-            ) {
-                MiraGlassPanel(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    backgroundColor = MiraGlassDark,
-                    borderColor = MiraGlassBorder,
-                    contentPadding = PaddingValues(10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        MiraPillBadge("HISTOGRAM", selected = state.settings.showHistogram) {
-                            viewModel.toggleHistogram()
-                        }
-                        MiraPillBadge("PEAKING", selected = state.settings.showFocusPeaking) {
-                            viewModel.toggleFocusPeaking()
-                        }
-                        MiraPillBadge("ZEBRA", selected = state.settings.showZebraStripes) {
-                            viewModel.toggleZebraStripes()
-                        }
-                        MiraPillBadge("LEVEL", selected = state.settings.showHorizonLevel) {
-                            viewModel.toggleHorizonLevel()
-                        }
-                        MiraPillBadge("GUIDE", selected = state.settings.showAspectGuide) {
-                            viewModel.toggleAspectGuide()
-                        }
+            MiraPillBadge(
+                label = if (state.mode == ShootingMode.VIDEO) state.videoQualityLabel else state.aspectRatio.label,
+                onClick = {
+                    if (state.mode == ShootingMode.VIDEO) {
+                        val opts = state.capabilities.supportedVideoQualities
+                        val next = opts[(opts.indexOf(state.videoQualityLabel) + 1) % opts.size]
+                        viewModel.setVideoQuality(next)
+                    } else {
+                        viewModel.cycleAspectRatio()
                     }
-                }
+                    MiraHaptics.tick(context, state.settings.enableHaptics)
+                },
+            )
+
+            MiraGlassIconButton(
+                icon = Icons.Filled.Timer,
+                contentDescription = "Timer ${state.timerSeconds}s",
+                selected = state.timerSeconds > 0,
+                tag = "timer_button",
+                onClick = {
+                    viewModel.cycleTimer()
+                    MiraHaptics.tick(context, state.settings.enableHaptics)
+                },
+            )
+
+            MiraGlassIconButton(
+                icon = Icons.Outlined.GridOn,
+                contentDescription = "Grid overlay ${state.settings.gridOverlay.label}",
+                selected = state.settings.gridOverlay != com.example.core.GridOverlayType.NONE,
+                tag = "grid_button",
+                onClick = {
+                    viewModel.cycleGridOverlay()
+                    MiraHaptics.tick(context, state.settings.enableHaptics)
+                },
+            )
+
+            MiraGlassIconButton(
+                icon = Icons.Filled.Tune,
+                contentDescription = "Quick overlays and tools",
+                selected = state.showQuickSettings,
+                tag = "quick_tools_button",
+                onClick = {
+                    viewModel.toggleQuickSettings()
+                    MiraHaptics.tick(context, state.settings.enableHaptics)
+                },
+            )
+
+            MiraGlassIconButton(
+                icon = Icons.Outlined.Settings,
+                contentDescription = "Open settings",
+                tag = "settings_button",
+                onClick = onOpenSettings,
+            )
+        }
+
+        // 2. Middle Viewfinder Region: pure #000000 letterbox + strictly clipped aspect-ratio preview
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .background(Color.Black),
+            contentAlignment = Alignment.Center,
+        ) {
+            val containerIsLandscape = maxWidth > maxHeight
+            val nativeMajor = state.capabilities.nativeSensorAspectMajor.coerceAtLeast(1f)
+            val nativeWidthOverHeight = if (containerIsLandscape) nativeMajor else 1f / nativeMajor
+            val targetRatio = CoordinateMapper.resolveViewportRatio(
+                optionRatio = state.aspectRatio.ratioValue,
+                isLandscape = containerIsLandscape,
+                nativeWidthOverHeight = nativeWidthOverHeight,
+            )
+            val containerRatio = if (maxHeight > 0.dp) maxWidth / maxHeight else 1f
+            val frameW = if (containerRatio > targetRatio) maxHeight * targetRatio else maxWidth
+            val frameH = if (containerRatio > targetRatio) maxHeight else maxWidth / targetRatio
+
+            LaunchedEffect(containerIsLandscape, targetRatio) {
+                isLandscapeFrame = containerIsLandscape
+                viewModel.setActiveViewportRatio(targetRatio)
             }
 
-            // Live status row: Recording timer or Histogram + Active Filter badge
-            Row(
+            // Strictly clipped camera preview frame: no overlay can ever spill onto the #000000 black area
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                verticalAlignment = Alignment.Top,
+                    .size(width = frameW, height = frameH)
+                    .clipToBounds(),
             ) {
-                if (state.settings.showHistogram) {
-                    LiveHistogramWidget(telemetry = state.telemetry)
+                AndroidView(
+                    factory = { previewView },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onSizeChanged { sz ->
+                            if (sz.width > 0 && sz.height > 0) {
+                                previewViewSize = sz.width to sz.height
+                            }
+                        }
+                        .graphicsLayer {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isOriginalFilter) {
+                                renderEffect = RenderEffect.createColorFilterEffect(
+                                    android.graphics.ColorMatrixColorFilter(activeMatrix)
+                                ).asComposeRenderEffect()
+                            } else {
+                                renderEffect = null
+                            }
+                        }
+                        .pointerInput(state.settings.enableAdvancedGestures, state.capabilities.maxZoomRatio) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                do {
+                                    val event = awaitPointerEvent()
+                                    if (event.changes.size >= 2) {
+                                        val zoomChange = event.calculateZoom()
+                                        if (zoomChange != 1f) {
+                                            viewModel.setZoom(viewModel.uiState.value.zoomRatio * zoomChange)
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                    }
+                                } while (event.changes.any { it.pressed })
+                            }
+                        }
+                        .pointerInput(state.settings.enableDoubleTapZoomReset, state.settings.enableHaptics) {
+                            detectTapGestures(
+                                onTap = { offset ->
+                                    viewModel.dismissOverlays()
+                                    viewModel.setFocusPoint(offset.x, offset.y, lock = false)
+                                    viewModel.engine.focusAtPoint(previewView, offset.x, offset.y, lockAeAf = false)
+                                    MiraHaptics.tick(context, state.settings.enableHaptics)
+                                },
+                                onLongPress = { offset ->
+                                    if (state.settings.enableAdvancedGestures) {
+                                        viewModel.setFocusPoint(offset.x, offset.y, lock = true)
+                                        viewModel.engine.focusAtPoint(previewView, offset.x, offset.y, lockAeAf = true)
+                                        viewModel.showToast("AE/AF Locked")
+                                        MiraHaptics.lock(context, state.settings.enableHaptics)
+                                    }
+                                },
+                                onDoubleTap = {
+                                    if (state.settings.enableDoubleTapZoomReset) {
+                                        viewModel.resetZoom()
+                                        viewModel.showToast("Zoom 1.0×")
+                                        MiraHaptics.tick(context, state.settings.enableHaptics)
+                                    }
+                                },
+                            )
+                        }
+                        .pointerInput(state.settings.enableSwipeModeSwitch) {
+                            if (!state.settings.enableSwipeModeSwitch) return@pointerInput
+                            var accumulatedX = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { accumulatedX = 0f },
+                                onHorizontalDrag = { _, dragAmount -> accumulatedX += dragAmount },
+                                onDragEnd = {
+                                    if (accumulatedX > 95f) {
+                                        viewModel.stepMode(-1)
+                                        MiraHaptics.tick(context, state.settings.enableHaptics)
+                                    } else if (accumulatedX < -95f) {
+                                        viewModel.stepMode(1)
+                                        MiraHaptics.tick(context, state.settings.enableHaptics)
+                                    }
+                                },
+                            )
+                        },
+                )
+
+                // Subtle tint indicator fallback for API 24–30 devices without RenderEffect
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && !isOriginalFilter) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(state.activeFilter.badgeColor.copy(alpha = 0.09f * state.filterIntensity))
+                    )
                 }
-                Spacer(Modifier.weight(1f))
+
+                // Optical overlays strictly clipped to the preview frame
+                CompositionGridOverlay(gridType = state.settings.gridOverlay)
+                if (state.settings.showHorizonLevel) {
+                    HorizonLevelOverlay(
+                        angleDegrees = state.levelDegrees,
+                        autoLevelAssist = state.settings.autoLevelAssist,
+                    )
+                }
+                TelemetryPointsOverlay(
+                    telemetry = state.telemetry,
+                    showFocusPeaking = state.settings.showFocusPeaking,
+                    showZebra = state.settings.showZebraStripes,
+                )
+                if (state.settings.faceTrackingEnabled && state.mode != ShootingMode.VIDEO) {
+                    FaceTrackingOverlay(faces = state.trackedFaces)
+                }
+                FocusReticleOverlay(focusPoint = state.focusPoint)
+
+                if (state.settings.showHistogram) {
+                    LiveHistogramWidget(
+                        telemetry = state.telemetry,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp),
+                    )
+                }
 
                 if (state.isRecording) {
                     MiraGlassPanel(
                         shape = RoundedCornerShape(50),
                         backgroundColor = Color(0xCC2A0B0B),
                         borderColor = MiraRecordRed.copy(alpha = 0.8f),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -601,107 +605,150 @@ fun CameraScreen(
                     MiraPillBadge(
                         label = state.activeFilter.name.uppercase(Locale.US),
                         selected = true,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp),
                         onClick = { viewModel.toggleFilterDrawer() },
                     )
                 }
-            }
-        }
 
-        // Countdown timer center display
-        if (state.countdownRemaining > 0) {
-            Box(
-                modifier = Modifier.align(Alignment.Center),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = state.countdownRemaining.toString(),
-                    style = MaterialTheme.typography.displaySmall.copy(
-                        fontSize = 84.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    color = MiraAmberBright,
-                )
-            }
-        }
-
-        // Transient status toast pill
-        AnimatedVisibility(
-            visible = state.statusToast != null || state.errorMessage != null,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(top = 120.dp),
-        ) {
-            val msg = state.errorMessage ?: state.statusToast.orEmpty()
-            MiraGlassPanel(
-                shape = RoundedCornerShape(50),
-                backgroundColor = MiraGlassDark,
-                borderColor = if (state.errorMessage != null) MiraRecordRed else MiraAmber.copy(alpha = 0.65f),
-            ) {
-                Text(
-                    text = msg,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MiraTextPrimary,
-                    modifier = Modifier
-                        .clickable { viewModel.clearError() }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-            }
-        }
-
-        // 4. Floating Exposure Drag Rail (right edge)
-        if (state.capabilities.evRange != null && !state.showFilterDrawer && !state.showProPanel) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 10.dp)
-                    .pointerInput(state.capabilities.evRange) {
-                        var deltaSum = 0f
-                        detectVerticalDragGestures(
-                            onDragStart = { deltaSum = 0f },
-                            onVerticalDrag = { _, dragAmount ->
-                                deltaSum -= dragAmount
-                                if (kotlin.math.abs(deltaSum) > 36f) {
-                                    val step = if (deltaSum > 0) 1 else -1
-                                    viewModel.setEvIndex(viewModel.uiState.value.evIndex + step)
-                                    deltaSum = 0f
-                                    MiraHaptics.tick(context, state.settings.enableHaptics)
-                                }
-                            }
+                // Floating Exposure Drag Rail inside frame right edge
+                if (state.capabilities.evRange != null && !state.showFilterDrawer && !state.showProPanel) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 10.dp)
+                            .pointerInput(state.capabilities.evRange) {
+                                var deltaSum = 0f
+                                detectVerticalDragGestures(
+                                    onDragStart = { deltaSum = 0f },
+                                    onVerticalDrag = { _, dragAmount ->
+                                        deltaSum -= dragAmount
+                                        if (kotlin.math.abs(deltaSum) > 36f) {
+                                            val step = if (deltaSum > 0) 1 else -1
+                                            viewModel.setEvIndex(viewModel.uiState.value.evIndex + step)
+                                            deltaSum = 0f
+                                            MiraHaptics.tick(context, state.settings.enableHaptics)
+                                        }
+                                    }
+                                )
+                            },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.WbSunny,
+                            contentDescription = "Drag vertically for exposure",
+                            tint = if (state.evIndex != 0) MiraAmberBright else Color.White.copy(alpha = 0.65f),
+                            modifier = Modifier.size(18.dp),
                         )
-                    },
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.WbSunny,
-                    contentDescription = "Drag vertically for exposure",
-                    tint = if (state.evIndex != 0) MiraAmberBright else Color.White.copy(alpha = 0.65f),
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = String.format(Locale.US, "%+.1f", state.evIndex * state.capabilities.evStep),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (state.evIndex != 0) MiraAmberBright else MiraTextSecondary,
-                )
-            }
-        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = String.format(Locale.US, "%+.1f", state.evIndex * state.capabilities.evStep),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (state.evIndex != 0) MiraAmberBright else MiraTextSecondary,
+                        )
+                    }
+                }
 
-        // 5. Bottom Control Deck: Panels + Zoom Pill + Mode Carousel + Shutter Dock
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(bottom = 12.dp)
-                .align(Alignment.BottomCenter),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            // Live Filter Carousel Drawer
-            AnimatedVisibility(
+                // Countdown timer center display inside frame
+                if (state.countdownRemaining > 0) {
+                    Text(
+                        text = state.countdownRemaining.toString(),
+                        style = MaterialTheme.typography.displaySmall.copy(
+                            fontSize = 84.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = MiraAmberBright,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                }
+
+                // Mechanical shutter flash strictly clipped to preview frame
+                if (flashAlpha > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(flashAlpha)
+                            .background(Color.White)
+                    )
+                }
+            }
+
+            // Floating Quick Tools Drawer (Histogram, Peaking, Zebra, Level, Faces)
+            androidx.compose.animation.AnimatedVisibility(
+                visible = state.showQuickSettings,
+                enter = fadeIn() + slideInVertically { -it / 2 },
+                exit = fadeOut() + slideOutVertically { -it / 2 },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                MiraGlassPanel(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    backgroundColor = MiraGlassDark,
+                    borderColor = MiraGlassBorder,
+                    contentPadding = PaddingValues(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MiraPillBadge("FACES", selected = state.settings.faceTrackingEnabled) {
+                            viewModel.toggleFaceTracking()
+                        }
+                        MiraPillBadge("HISTOGRAM", selected = state.settings.showHistogram) {
+                            viewModel.toggleHistogram()
+                        }
+                        MiraPillBadge("PEAKING", selected = state.settings.showFocusPeaking) {
+                            viewModel.toggleFocusPeaking()
+                        }
+                        MiraPillBadge("ZEBRA", selected = state.settings.showZebraStripes) {
+                            viewModel.toggleZebraStripes()
+                        }
+                        MiraPillBadge("LEVEL", selected = state.settings.showHorizonLevel) {
+                            viewModel.toggleHorizonLevel()
+                        }
+                    }
+                }
+            }
+
+            // Transient status toast pill
+            androidx.compose.animation.AnimatedVisibility(
+                visible = state.statusToast != null || state.errorMessage != null,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 14.dp),
+            ) {
+                val msg = state.errorMessage ?: state.statusToast.orEmpty()
+                MiraGlassPanel(
+                    shape = RoundedCornerShape(50),
+                    backgroundColor = MiraGlassDark,
+                    borderColor = if (state.errorMessage != null) MiraRecordRed else MiraAmber.copy(alpha = 0.65f),
+                ) {
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MiraTextPrimary,
+                        modifier = Modifier
+                            .clickable { viewModel.clearError() }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
+            // Live Filter Carousel Drawer floating over bottom edge without resizing PreviewView
+            androidx.compose.animation.AnimatedVisibility(
                 visible = state.showFilterDrawer,
                 enter = fadeIn() + slideInVertically { it / 2 },
                 exit = fadeOut() + slideOutVertically { it / 2 },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 6.dp),
             ) {
                 CameraFilterStrip(
                     filters = state.filteredCatalog,
@@ -717,15 +764,17 @@ fun CameraScreen(
                     },
                     onIntensityChanged = viewModel::setFilterIntensity,
                     onToggleFavourite = viewModel::toggleFavouriteFilter,
-                    modifier = Modifier.padding(bottom = 10.dp),
                 )
             }
 
-            // Pro Manual Control Panel
-            AnimatedVisibility(
+            // Pro Manual Control Panel floating over bottom edge without resizing PreviewView
+            androidx.compose.animation.AnimatedVisibility(
                 visible = state.showProPanel,
                 enter = fadeIn() + slideInVertically { it / 2 },
                 exit = fadeOut() + slideOutVertically { it / 2 },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 6.dp),
             ) {
                 CameraProPanel(
                     state = state,
@@ -738,9 +787,19 @@ fun CameraScreen(
                     onToggleAeLock = viewModel::toggleAeLock,
                     onToggleAfLock = viewModel::toggleAfLock,
                     onReset = viewModel::resetPro,
-                    modifier = Modifier.padding(bottom = 10.dp),
                 )
             }
+        }
+
+        // 3. Bottom Control Deck on pure black margin: Zoom Pill + Mode Carousel + Shutter Dock
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color.Black)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(top = 6.dp, bottom = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
 
             // Optical Zoom Selector (supports vertical swipe drag!)
             Row(

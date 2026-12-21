@@ -33,12 +33,16 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -265,11 +269,21 @@ fun MediaViewerScreen(
                 Spacer(Modifier.height(4.dp))
                 ExifRow("Filename", currentMedia.displayName)
                 ExifRow("Album", currentMedia.bucketName)
-                ExifRow("Size", formatFileSize(currentMedia.sizeBytes))
-                if (currentMedia.width > 0 && currentMedia.height > 0) {
-                    ExifRow("Resolution", "${currentMedia.width} × ${currentMedia.height}")
+                ExifRow("Format", currentMedia.mimeType.substringAfter('/').uppercase(Locale.US))
+                ExifRow("File Size", formatFileSize(currentMedia.sizeBytes))
+                val dims = when {
+                    currentMedia.width > 0 && currentMedia.height > 0 -> "${currentMedia.width} × ${currentMedia.height}"
+                    else -> exifData.dimensions
                 }
+                dims?.let { ExifRow("Dimensions", it) }
+
                 if (!currentMedia.isVideo) {
+                    val (displayDate, displayTime) = ImageExportHelper.formatDisplayDateTime(
+                        exifDate = exifData.dateTaken,
+                        offsetTime = exifData.offsetTimeOriginal,
+                    )
+                    ExifRow("Capture Date", displayDate ?: "Not saved")
+                    ExifRow("Capture Time", displayTime ?: "Not saved")
                     exifData.cameraModel?.let { ExifRow("Camera", "${exifData.cameraMake.orEmpty()} $it".trim()) }
                     exifData.iso?.let { ExifRow("ISO", it) }
                     exifData.exposureTime?.let { ExifRow("Shutter Speed", it) }
@@ -277,8 +291,46 @@ fun MediaViewerScreen(
                     exifData.focalLength?.let { ExifRow("Focal Length", it) }
                     exifData.whiteBalance?.let { ExifRow("White Balance", it) }
                     exifData.flash?.let { ExifRow("Flash", it) }
-                    exifData.dateTaken?.let { ExifRow("Captured", it) }
-                    ExifRow("Location GPS", if (exifData.hasGps) "Embedded" else "None")
+
+                    val lat = exifData.latitude
+                    val lon = exifData.longitude
+                    if (exifData.hasGps && lat != null && lon != null) {
+                        ExifRow(
+                            "GPS Coordinates",
+                            String.format(Locale.US, "%.5f, %.5f", lat, lon),
+                        )
+                        exifData.altitude?.let {
+                            ExifRow("Altitude", String.format(Locale.US, "%.1f m", it))
+                        }
+                        exifData.gpsTimestamp?.let {
+                            ExifRow("GPS Timestamp", it)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Button(
+                            onClick = {
+                                ImageExportHelper.openLocationInMaps(
+                                    context = context,
+                                    latitude = lat,
+                                    longitude = lon,
+                                    label = currentMedia.displayName,
+                                )
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MiraAmberBright,
+                                contentColor = MiraObsidian,
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                        ) {
+                            Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Open Location in Maps", style = MaterialTheme.typography.labelLarge)
+                        }
+                    } else {
+                        ExifRow("Location GPS", "Not saved")
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
             }

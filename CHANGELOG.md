@@ -2,6 +2,32 @@
 
 All notable changes to **MIRA Camera** will be documented in this file.
 
+## [1.1.0] - 2026-12-21
+
+### Added
+- **Real-Time Offline Face Tracking**
+  - Bundled ML Kit Face Detection (`16.1.7`, `PERFORMANCE_MODE_FAST`, tracking IDs enabled, atomic backpressure, throttled ~110ms) with zero cloud dependency.
+  - Pure `CoordinateMapper` handling `cropRect`, 0/90/180/270 rotation, front-camera mirroring, and `FILL_CENTER` viewport cropping.
+  - `FaceBoxSmoother` with adaptive EMA smoothing and 380ms stale-face expiration.
+  - Clean thin amber rounded rectangular outlines (`FaceTrackingOverlay`) with transparent interior and zero clutter, plus optional throttled **Face-Priority Focus** (default OFF).
+- **Verified Capture Timestamp & Optional GPS EXIF**
+  - Writes and re-reads/verifies `DateTimeOriginal`, `DateTimeDigitized`, `DateTime`, and local timezone offsets (`OffsetTimeOriginal`/`Digitized`/`Time`) directly inside saved JPEG files.
+  - Added zero-bloat foreground-only `LocationHelper` using Android `LocationManager` (`FUSED_PROVIDER` on API 31+, GPS, Network) with 5-minute freshness and 500m accuracy gates; **Save Photo Location** defaults **OFF** and never requests background location.
+  - Upgraded Gallery EXIF bottom sheet to show separate Capture Date, Capture Time (with UTC offset), Format, Dimensions, real GPS coordinates, altitude, GPS timestamp, and an **Open Location in Maps** button shown strictly when real GPS metadata exists.
+- **Unit & Robolectric Coverage**
+  - Added tests for `CoordinateMapper`, `FaceBoxSmoother`, `LocationHelper` freshness & status, `ImageExportHelper` EXIF timestamp/display formatters, and aspect-ratio bitmap cropping.
+
+### Changed
+- **True `#000000` Aspect-Ratio Framing & Camera Engine**
+  - Upgraded `CameraEngine` to bind via `UseCaseGroup` + `ViewPort` matching the selected aspect ratio (`4:3`, `16:9`, `1:1`, sensor-native `Full`) and center-crops saved photos to match the visible frame.
+  - Rebuilt `CameraScreen` with pure `#000000` unused margins and `Modifier.clipToBounds()` on the exact preview frame so all overlays (grid, horizon, peaking, zebra, face boxes, histogram, focus reticle, shutter flash) remain strictly inside the frame.
+  - Floating filter drawer and Pro panel overlay the bottom edge without resizing `PreviewView`.
+  - Replaced redundant `Aspect Ratio Guide` with `Face Tracking` (`FACES` chip in Quick Tools) and `Face-Priority Focus`.
+- **Genuine Telemetry**
+  - Replaced shifted-channel histogram with genuine ITU-R BT.601 integer `YUV_420_888` -> **RGB • Y** histogram, aligned peaking/zebra points via `CoordinateMapper`, and removed wasteful 1x1 bitmap allocation.
+  - Added `nativeSensorAspectMajor` and `supportsVideoStabilization` detection in `CameraCapabilities`.
+  - Safe bitmap recycling in `CameraScreen` filter thumbnail sampling loop and `CameraEngine.capturePhoto`.
+
 ## [1.0.0] - 2026-12-21
 
 ### Added

@@ -7,9 +7,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.hardware.camera2.CaptureRequest
+import android.location.Location
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.util.Rational
 import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraControl
@@ -22,6 +24,8 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCaseGroup
+import androidx.camera.core.ViewPort
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.extensions.ExtensionMode
@@ -40,6 +44,7 @@ import com.example.core.AspectRatioOption
 import com.example.core.ImageExportHelper
 import com.example.core.ImageFormatOption
 import com.example.core.PermissionsHelper
+import com.example.core.SavedImageResult
 import com.example.filters.FilterProcessor
 import com.example.filters.MiraFilter
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +58,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
+import kotlin.math.roundToInt
 
 data class VideoRecordingEvent(
     val isRecording: Boolean = false,
@@ -115,6 +121,8 @@ class CameraEngine(private val context: Context) {
         lensFacing: Int,
         mode: ShootingMode,
         aspectRatio: AspectRatioOption,
+        isLandscape: Boolean,
+        nativeSensorAspectMajor: Float,
         flashMode: FlashModeOption,
         highQuality: Boolean,
         videoQualityLabel: String,
@@ -209,27 +217,38 @@ class CameraEngine(private val context: Context) {
         videoCapture = vidCapture
 
         try {
-            val boundCamera = when {
-                vidCapture != null -> provider.bindToLifecycle(
-                    lifecycleOwner,
-                    resolvedSelector,
-                    previewUseCase,
-                    vidCapture,
-                )
-                analysisUseCase != null -> provider.bindToLifecycle(
-                    lifecycleOwner,
-                    resolvedSelector,
-                    previewUseCase,
-                    imgCapture,
-                    analysisUseCase,
-                )
-                else -> provider.bindToLifecycle(
-                    lifecycleOwner,
-                    resolvedSelector,
-                    previewUseCase,
-                    imgCapture,
-                )
+            val nativeWidthOverHeight = if (isLandscape) {
+                nativeSensorAspectMajor.coerceAtLeast(1f)
+            } else {
+                1f / nativeSensorAspectMajor.coerceAtLeast(1f)
             }
+            val resolvedRatio = CoordinateMapper.resolveViewportRatio(
+                optionRatio = aspectRatio.ratioValue,
+                isLandscape = isLandscape,
+                nativeWidthOverHeight = nativeWidthOverHeight,
+            )
+            val vpWidth = (resolvedRatio * 1000f).roundToInt().coerceAtLeast(100)
+            val viewPort = ViewPort.Builder(Rational(vpWidth, 1000), rotation)
+                .setScaleType(ViewPort.FILL_CENTER)
+                .build()
+
+            val groupBuilder = UseCaseGroup.Builder()
+                .setViewPort(viewPort)
+                .addUseCase(previewUseCase)
+            if (vidCapture != null) {
+                groupBuilder.addUseCase(vidCapture)
+            } else {
+                groupBuilder.addUseCase(imgCapture)
+                if (analysisUseCase != null) {
+                    groupBuilder.addUseCase(analysisUseCase)
+                }
+            }
+
+            val boundCamera = provider.bindToLifecycle(
+                lifecycleOwner,
+                resolvedSelector,
+                groupBuilder.build(),
+            )
             camera = boundCamera
             applyFlashMode(flashMode)
             val caps = CameraCapabilityInspector.inspect(
@@ -238,6 +257,18 @@ class CameraEngine(private val context: Context) {
                 cameraSelector = baseSelector,
                 extensionsManager = extensionsManager,
             )
+            if (mode == ShootingMode.VIDEO && caps.supportsVideoStabilization) {
+                runCatching {
+                    Camera2CameraControl.from(boundCamera.cameraControl).setCaptureRequestOptions(
+                        CaptureRequestOptions.Builder()
+                            .setCaptureRequestOption(
+                                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON,
+                            )
+                            .build()
+                    )
+                }
+            }
             onCapabilitiesReady(caps)
         } catch (t: Throwable) {
             // Safe fallback without extensions or analysis if vendor driver rejects combination
@@ -298,6 +329,19 @@ class CameraEngine(private val context: Context) {
             builder.setAutoCancelDuration(4, TimeUnit.SECONDS)
         }
         runCatching { cam.cameraControl.startFocusAndMetering(builder.build()) }
+    }
+
+    fun meterOnFace(previewView: PreviewView, faceRect: NormalizedFaceRect) {
+        val cam = camera ?: return
+        if (previewView.width <= 0 || previewView.height <= 0) return
+        val cx = (faceRect.centerX * previewView.width).coerceIn(0f, previewView.width.toFloat())
+        val cy = (faceRect.centerY * previewView.height).coerceIn(0f, previewView.height.toFloat())
+        val point = previewView.meteringPointFactory.createPoint(cx, cy)
+        val action = FocusMeteringAction.Builder(
+            point,
+            FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE,
+        ).setAutoCancelDuration(3, TimeUnit.SECONDS).build()
+        runCatching { cam.cameraControl.startFocusAndMetering(action) }
     }
 
     fun unlockFocus() {
@@ -383,9 +427,12 @@ class CameraEngine(private val context: Context) {
         isFrontCamera: Boolean,
         stripLocation: Boolean,
         preserveExif: Boolean,
-    ): Result<Uri> = withContext(Dispatchers.Main) {
+        captureTimeMillis: Long = System.currentTimeMillis(),
+        captureLocation: Location? = null,
+        targetAspectRatio: Float = 0f,
+    ): Result<SavedImageResult> = withContext(Dispatchers.Main) {
         val capture = imageCapture ?: return@withContext Result.failure(IllegalStateException("Camera not ready"))
-        val tempFile = File(context.cacheDir, "mira_raw_${System.currentTimeMillis()}.jpg")
+        val tempFile = File(context.cacheDir, "mira_raw_$captureTimeMillis.jpg")
         val outputOptions = ImageCapture.OutputFileOptions.Builder(tempFile).build()
 
         val savedTemp = suspendCancellableCoroutine<Boolean> { cont ->
@@ -425,26 +472,37 @@ class CameraEngine(private val context: Context) {
                     decoded
                 }
 
-                val filtered = FilterProcessor.applyFilter(oriented, filter, filterIntensity)
-                val savedUri = ImageExportHelper.saveBitmapToMediaStore(
+                val cropped = if (targetAspectRatio > 0f) {
+                    val c = ImageExportHelper.cropBitmapToAspectRatio(oriented, targetAspectRatio)
+                    if (c !== oriented) oriented.recycle()
+                    c
+                } else {
+                    oriented
+                }
+
+                val filtered = FilterProcessor.applyFilter(cropped, filter, filterIntensity)
+                val savedResult = ImageExportHelper.saveBitmapToMediaStore(
                     context = context,
                     bitmap = filtered,
                     format = format,
                     quality = jpegQuality,
                     relativeFolder = relativeFolder,
                     filePrefix = "MIRA",
+                    captureTimeMillis = captureTimeMillis,
+                    captureLocation = captureLocation,
                     sourceUriForExif = tempUri,
                     preserveExif = preserveExif,
                     stripLocation = stripLocation,
                 )
 
-                if (filtered !== oriented) filtered.recycle()
-                if (oriented !== decoded) oriented.recycle()
-                decoded.recycle()
+                if (filtered !== cropped) filtered.recycle()
+                if (cropped !== oriented) cropped.recycle()
+                if (oriented !== decoded && !oriented.isRecycled) oriented.recycle()
+                if (!decoded.isRecycled) decoded.recycle()
                 tempFile.delete()
 
-                if (savedUri != null) {
-                    Result.success(savedUri)
+                if (savedResult != null) {
+                    Result.success(savedResult)
                 } else {
                     Result.failure(IllegalStateException("Could not save to gallery"))
                 }

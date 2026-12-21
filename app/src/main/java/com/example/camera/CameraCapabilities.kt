@@ -52,9 +52,11 @@ data class CameraCapabilities(
     val evStep: Float = 0.33f,
     val minZoomRatio: Float = 1f,
     val maxZoomRatio: Float = 1f,
+    val nativeSensorAspectMajor: Float = 4f / 3f,
     val availableWbModes: List<WhiteBalancePreset> = listOf(WhiteBalancePreset.AUTO),
     val supportsRaw: Boolean = false,
     val supportsHeif: Boolean = false,
+    val supportsVideoStabilization: Boolean = false,
     val supportedVideoQualities: List<String> = listOf("HD", "FHD"),
     val supportsPortraitExtension: Boolean = false,
     val supportsNightExtension: Boolean = false,
@@ -96,6 +98,22 @@ object CameraCapabilityInspector {
         val awbModes = chars?.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES) ?: intArrayOf(1)
         val wbPresets = WhiteBalancePreset.entries.filter { awbModes.contains(it.awbMode) }
             .ifEmpty { listOf(WhiteBalancePreset.AUTO) }
+
+        val stabModes = chars?.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES)
+            ?: IntArray(0)
+        val supportsVideoStab = stabModes.any {
+            it != CameraCharacteristics.CONTROL_VIDEO_STABILIZATION_MODE_OFF
+        }
+
+        // Compute native full-sensor stream aspect ratio (major / minor >= 1)
+        val activeArray = chars?.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+        val nativeAspectMajor = if (activeArray != null && activeArray.width() > 0 && activeArray.height() > 0) {
+            val w = activeArray.width().toFloat()
+            val h = activeArray.height().toFloat()
+            maxOf(w / h, h / w)
+        } else {
+            4f / 3f
+        }
 
         val zoomState = cameraInfo.zoomState.value
         val expState = cameraInfo.exposureState
@@ -152,9 +170,11 @@ object CameraCapabilityInspector {
             evStep = evStep,
             minZoomRatio = zoomState?.minZoomRatio ?: 1f,
             maxZoomRatio = zoomState?.maxZoomRatio ?: 1f,
+            nativeSensorAspectMajor = nativeAspectMajor,
             availableWbModes = wbPresets,
             supportsRaw = hasRaw,
             supportsHeif = supportsHeif,
+            supportsVideoStabilization = supportsVideoStab,
             supportedVideoQualities = supportedQualities,
             supportsPortraitExtension = portraitExt,
             supportsNightExtension = nightExt,

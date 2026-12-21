@@ -1,9 +1,15 @@
 package com.example.camera
 
-import android.graphics.Bitmap
 import android.os.SystemClock
+import androidx.annotation.OptIn
+import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetector
+import com.google.mlkit.vision.face.FaceDetectorOptions
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
 data class TelemetryFrame(
@@ -23,129 +29,298 @@ data class TelemetryFrame(
         highlightClipPercent == other.highlightClipPercent &&
         peakingPoints.size == other.peakingPoints.size &&
         zebraPoints.size == other.zebraPoints.size &&
-        luminanceBins.contentEquals(other.luminanceBins)
+        luminanceBins.contentEquals(other.luminanceBins) &&
+        redBins.contentEquals(other.redBins)
 
     override fun hashCode(): Int =
         luminanceBins.contentHashCode() * 31 + meanLuma.hashCode()
 }
 
 /**
- * Lightweight throttled YUV analyzer producing real-time luminance histogram,
- * highlight zebra points, and Sobel-like focus peaking edges without stalling
- * lower-end processors (e.g. realme C31).
+ * Unified, low-overhead ImageAnalysis analyzer for MIRA Camera:
+ *  - Bundled offline ML Kit Face Detection (FAST mode, tracking IDs, atomic backpressure)
+ *  - Genuine YUV_420_888 -> RGB + Luma histogram (ITU-R BT.601 integer math — zero fake channels)
+ *  - Focus peaking edge detection and zebra highlight clipping aligned to PreviewView crop
+ *  - Zero wasteful Bitmap allocations
  */
 class MiraFrameAnalyzer(
+    private val isFaceTrackingEnabled: () -> Boolean,
     private val isHistogramEnabled: () -> Boolean,
     private val isPeakingEnabled: () -> Boolean,
     private val isZebraEnabled: () -> Boolean,
     private val isFrontCamera: () -> Boolean,
+    private val getPreviewSize: () -> Pair<Int, Int>,
+    private val onFacesUpdated: (List<TrackedFaceBox>) -> Unit,
     private val onTelemetry: (TelemetryFrame) -> Unit,
-    private val onThumbnailSample: (Bitmap) -> Unit,
 ) : ImageAnalysis.Analyzer {
 
-    private var lastTelemetryMs = 0L
-    private var lastThumbMs = 0L
+    private val faceDetector: FaceDetector = FaceDetection.getClient(
+        FaceDetectorOptions.Builder()
+            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+            .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_NONE)
+            .setContourMode(FaceDetectorOptions.CONTOUR_MODE_NONE)
+            .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_NONE)
+            .setMinFaceSize(0.12f)
+            .enableTracking()
+            .build()
+    )
 
+    private val smoother = FaceBoxSmoother()
+    private val isDetectingFace = AtomicBoolean(false)
+    private var lastFaceRunMs = 0L
+    private var lastTelemetryMs = 0L
+    private var isClosed = false
+
+    @OptIn(ExperimentalGetImage::class)
     override fun analyze(image: ImageProxy) {
+        if (isClosed) {
+            image.close()
+            return
+        }
+
+        var delegatedCloseToMlKit = false
         try {
             val now = SystemClock.elapsedRealtime()
             val wantTelemetry = isHistogramEnabled() || isPeakingEnabled() || isZebraEnabled()
-            val shouldRunTelemetry = wantTelemetry && (now - lastTelemetryMs) >= 140L
-            val shouldRunThumb = (now - lastThumbMs) >= 1800L
+            val wantFaces = isFaceTrackingEnabled()
 
-            if (!shouldRunTelemetry && !shouldRunThumb) return
-
-            val yPlane = image.planes.firstOrNull() ?: return
-            val yBuffer = yPlane.buffer
-            val rowStride = yPlane.rowStride
-            val pixelStride = yPlane.pixelStride
-            val w = image.width
-            val h = image.height
-            if (w < 8 || h < 8) return
-
-            if (shouldRunTelemetry) {
+            // 1. Real-time telemetry (genuine RGB + Luma histogram, peaking, zebra)
+            if (wantTelemetry && (now - lastTelemetryMs) >= 140L) {
                 lastTelemetryMs = now
-                val bins = IntArray(32)
-                var sumLuma = 0L
-                var sampleCount = 0
-                var clipCount = 0
-                val peaking = ArrayList<Pair<Float, Float>>(120)
-                val zebra = ArrayList<Pair<Float, Float>>(120)
-                val step = 8
-                val mirror = isFrontCamera()
-                val wantPeak = isPeakingEnabled()
-                val wantZebra = isZebraEnabled()
+                computeTelemetry(image)?.let(onTelemetry)
+            }
 
-                for (y in step until (h - step) step step) {
-                    val rowOffset = y * rowStride
-                    val nextRowOffset = (y + step) * rowStride
-                    for (x in step until (w - step) step step) {
-                        val idx = rowOffset + x * pixelStride
-                        if (idx >= yBuffer.limit()) continue
-                        val luma = yBuffer.get(idx).toInt() and 0xFF
-                        bins[(luma shr 3).coerceIn(0, 31)]++
-                        sumLuma += luma
-                        sampleCount++
+            // 2. Real-time bundled ML Kit Face Tracking (throttled ~110ms + non-overlapping guard)
+            if (!wantFaces) {
+                smoother.clear()
+                onFacesUpdated(emptyList())
+            } else if ((now - lastFaceRunMs) >= 110L && isDetectingFace.compareAndSet(false, true)) {
+                val mediaImage = image.image
+                val (pvW, pvH) = getPreviewSize()
+                if (mediaImage != null && pvW > 0 && pvH > 0) {
+                    lastFaceRunMs = now
+                    delegatedCloseToMlKit = true
 
-                        val nx = if (mirror) 1f - (y.toFloat() / h) else (y.toFloat() / h)
-                        val ny = x.toFloat() / w
+                    val rot = image.imageInfo.rotationDegrees
+                    val rawW = image.width
+                    val rawH = image.height
+                    val crop = image.cropRect
+                    val cropL = crop.left
+                    val cropT = crop.top
+                    val cropR = crop.right
+                    val cropB = crop.bottom
+                    val mirror = isFrontCamera()
+                    val inputImage = InputImage.fromMediaImage(mediaImage, rot)
 
-                        if (luma >= 240) {
-                            clipCount++
-                            if (wantZebra && zebra.size < 160) {
-                                zebra.add(nx to ny)
+                    faceDetector.process(inputImage)
+                        .addOnSuccessListener { faces ->
+                            val mapped = faces.mapNotNull { face ->
+                                val box = face.boundingBox
+                                val norm = CoordinateMapper.mapFaceRectToPreview(
+                                    boxLeft = box.left.toFloat(),
+                                    boxTop = box.top.toFloat(),
+                                    boxRight = box.right.toFloat(),
+                                    boxBottom = box.bottom.toFloat(),
+                                    rawWidth = rawW,
+                                    rawHeight = rawH,
+                                    cropLeft = cropL,
+                                    cropTop = cropT,
+                                    cropRight = cropR,
+                                    cropBottom = cropB,
+                                    rotationDegrees = rot,
+                                    previewWidth = pvW,
+                                    previewHeight = pvH,
+                                    isFrontCamera = mirror,
+                                ) ?: return@mapNotNull null
+                                face.trackingId to norm
                             }
+                            onFacesUpdated(smoother.update(mapped, SystemClock.elapsedRealtime()))
                         }
+                        .addOnFailureListener {
+                            onFacesUpdated(smoother.update(emptyList(), SystemClock.elapsedRealtime()))
+                        }
+                        .addOnCompleteListener {
+                            isDetectingFace.set(false)
+                            image.close()
+                        }
+                } else {
+                    isDetectingFace.set(false)
+                }
+            }
+        } catch (_: Throwable) {
+            isDetectingFace.set(false)
+        } finally {
+            if (!delegatedCloseToMlKit) {
+                image.close()
+            }
+        }
+    }
 
-                        if (wantPeak && peaking.size < 180) {
-                            val rightIdx = rowOffset + (x + step) * pixelStride
-                            val downIdx = nextRowOffset + x * pixelStride
-                            if (rightIdx < yBuffer.limit() && downIdx < yBuffer.limit()) {
-                                val r = yBuffer.get(rightIdx).toInt() and 0xFF
-                                val d = yBuffer.get(downIdx).toInt() and 0xFF
-                                val edge = abs(luma - r) + abs(luma - d)
-                                if (edge >= 62) {
-                                    peaking.add(nx to ny)
-                                }
-                            }
-                        }
+    private fun computeTelemetry(image: ImageProxy): TelemetryFrame? {
+        if (image.planes.size < 3) return null
+        val yPlane = image.planes[0]
+        val uPlane = image.planes[1]
+        val vPlane = image.planes[2]
+        val yBuf = yPlane.buffer
+        val uBuf = uPlane.buffer
+        val vBuf = vPlane.buffer
+
+        val w = image.width
+        val h = image.height
+        if (w < 8 || h < 8) return null
+
+        val yBins = IntArray(32)
+        val rBins = IntArray(32)
+        val gBins = IntArray(32)
+        val bBins = IntArray(32)
+        var sumLuma = 0L
+        var sampleCount = 0
+        var clipCount = 0
+
+        val peaking = ArrayList<Pair<Float, Float>>(140)
+        val zebra = ArrayList<Pair<Float, Float>>(140)
+
+        val step = 8
+        val wantPeak = isPeakingEnabled()
+        val wantZebra = isZebraEnabled()
+        val wantHist = isHistogramEnabled()
+        val mirror = isFrontCamera()
+        val rot = image.imageInfo.rotationDegrees
+        val crop = image.cropRect
+        val (pvW, pvH) = getPreviewSize()
+
+        val yLimit = yBuf.limit()
+        val uLimit = uBuf.limit()
+        val vLimit = vBuf.limit()
+
+        for (y in crop.top + step until (crop.bottom - step) step step) {
+            val yRow = y * yPlane.rowStride
+            val yNextRow = (y + step) * yPlane.rowStride
+            val uvRow = (y shr 1) * uPlane.rowStride
+            val vRow = (y shr 1) * vPlane.rowStride
+
+            for (x in crop.left + step until (crop.right - step) step step) {
+                val yi = yRow + x * yPlane.pixelStride
+                if (yi >= yLimit) continue
+                val luma = yBuf.get(yi).toInt() and 0xFF
+                sumLuma += luma
+                sampleCount++
+
+                if (wantHist) {
+                    yBins[(luma shr 3).coerceIn(0, 31)]++
+                    val ui = uvRow + (x shr 1) * uPlane.pixelStride
+                    val vi = vRow + (x shr 1) * vPlane.pixelStride
+                    if (ui < uLimit && vi < vLimit) {
+                        val u = (uBuf.get(ui).toInt() and 0xFF) - 128
+                        val v = (vBuf.get(vi).toInt() and 0xFF) - 128
+                        // Genuine ITU-R BT.601 integer conversion
+                        val r = (luma + ((359 * v) shr 8)).coerceIn(0, 255)
+                        val g = (luma - ((88 * u + 183 * v) shr 8)).coerceIn(0, 255)
+                        val b = (luma + ((454 * u) shr 8)).coerceIn(0, 255)
+                        rBins[(r shr 3).coerceIn(0, 31)]++
+                        gBins[(g shr 3).coerceIn(0, 31)]++
+                        bBins[(b shr 3).coerceIn(0, 31)]++
                     }
                 }
 
-                val maxBin = bins.maxOrNull()?.coerceAtLeast(1) ?: 1
-                val normLuma = FloatArray(32) { bins[it].toFloat() / maxBin.toFloat() }
-                // Approximate subtle R/G/B separation for compact live RGB-style display
-                val normR = FloatArray(32) { i -> normLuma[(i + 1).coerceAtMost(31)] * 0.9f }
-                val normG = FloatArray(32) { i -> normLuma[i] }
-                val normB = FloatArray(32) { i -> normLuma[(i - 1).coerceAtLeast(0)] * 0.88f }
-                val mean = if (sampleCount > 0) (sumLuma.toFloat() / sampleCount / 255f) else 0.5f
-                val clipPct = if (sampleCount > 0) (clipCount.toFloat() / sampleCount * 100f) else 0f
+                if (luma >= 242) {
+                    clipCount++
+                    if (wantZebra && zebra.size < 140) {
+                        mapOverlayPoint(x, y, w, h, crop.left, crop.top, crop.right, crop.bottom, rot, pvW, pvH, mirror)
+                            ?.let { zebra.add(it) }
+                    }
+                }
 
-                onTelemetry(
-                    TelemetryFrame(
-                        luminanceBins = normLuma,
-                        redBins = normR,
-                        greenBins = normG,
-                        blueBins = normB,
-                        highlightClipPercent = clipPct,
-                        meanLuma = mean,
-                        peakingPoints = peaking,
-                        zebraPoints = zebra,
-                    )
-                )
+                if (wantPeak && peaking.size < 160) {
+                    val ri = yRow + (x + step) * yPlane.pixelStride
+                    val di = yNextRow + x * yPlane.pixelStride
+                    if (ri < yLimit && di < yLimit) {
+                        val edge = abs(luma - (yBuf.get(ri).toInt() and 0xFF)) +
+                            abs(luma - (yBuf.get(di).toInt() and 0xFF))
+                        if (edge >= 62) {
+                            mapOverlayPoint(x, y, w, h, crop.left, crop.top, crop.right, crop.bottom, rot, pvW, pvH, mirror)
+                                ?.let { peaking.add(it) }
+                        }
+                    }
+                }
             }
-
-            if (shouldRunThumb) {
-                lastThumbMs = now
-                // Fast luminance preview thumbnail update handled via PreviewView.bitmap on UI thread safely
-                // Leave hook for lightweight fallback when needed
-                val dummy = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-                dummy.recycle()
-            }
-        } catch (_: Throwable) {
-            // Never crash camera pipeline from telemetry analysis
-        } finally {
-            image.close()
         }
+
+        val maxY = yBins.maxOrNull()?.coerceAtLeast(1) ?: 1
+        val maxRgb = maxOf(
+            rBins.maxOrNull() ?: 1,
+            gBins.maxOrNull() ?: 1,
+            bBins.maxOrNull() ?: 1,
+            1,
+        )
+        return TelemetryFrame(
+            luminanceBins = FloatArray(32) { yBins[it].toFloat() / maxY.toFloat() },
+            redBins = FloatArray(32) { rBins[it].toFloat() / maxRgb.toFloat() },
+            greenBins = FloatArray(32) { gBins[it].toFloat() / maxRgb.toFloat() },
+            blueBins = FloatArray(32) { bBins[it].toFloat() / maxRgb.toFloat() },
+            highlightClipPercent = if (sampleCount > 0) clipCount.toFloat() / sampleCount * 100f else 0f,
+            meanLuma = if (sampleCount > 0) sumLuma.toFloat() / sampleCount / 255f else 0.5f,
+            peakingPoints = peaking,
+            zebraPoints = zebra,
+        )
+    }
+
+    private fun mapOverlayPoint(
+        rawX: Int,
+        rawY: Int,
+        rawW: Int,
+        rawH: Int,
+        cropL: Int,
+        cropT: Int,
+        cropR: Int,
+        cropB: Int,
+        rot: Int,
+        pvW: Int,
+        pvH: Int,
+        mirror: Boolean,
+    ): Pair<Float, Float>? {
+        val rx: Float
+        val ry: Float
+        when (((rot % 360) + 360) % 360) {
+            90 -> {
+                rx = rawH - rawY.toFloat()
+                ry = rawX.toFloat()
+            }
+            180 -> {
+                rx = rawW - rawX.toFloat()
+                ry = rawH - rawY.toFloat()
+            }
+            270 -> {
+                rx = rawY.toFloat()
+                ry = rawW - rawX.toFloat()
+            }
+            else -> {
+                rx = rawX.toFloat()
+                ry = rawY.toFloat()
+            }
+        }
+        val mapped = CoordinateMapper.mapFaceRectToPreview(
+            boxLeft = rx - 6f,
+            boxTop = ry - 6f,
+            boxRight = rx + 6f,
+            boxBottom = ry + 6f,
+            rawWidth = rawW,
+            rawHeight = rawH,
+            cropLeft = cropL,
+            cropTop = cropT,
+            cropRight = cropR,
+            cropBottom = cropB,
+            rotationDegrees = rot,
+            previewWidth = pvW.coerceAtLeast(1),
+            previewHeight = pvH.coerceAtLeast(1),
+            isFrontCamera = mirror,
+        ) ?: return null
+        return mapped.centerX to mapped.centerY
+    }
+
+    fun close() {
+        isClosed = true
+        smoother.clear()
+        runCatching { faceDetector.close() }
     }
 }

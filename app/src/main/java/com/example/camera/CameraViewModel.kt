@@ -8,7 +8,9 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.AspectRatioOption
 import com.example.core.GridOverlayType
 import com.example.core.ImageFormatOption
+import com.example.core.LocationHelper
 import com.example.core.MiraSettings
+import com.example.core.PermissionsHelper
 import com.example.core.SettingsRepository
 import com.example.data.CustomFilterPresetEntity
 import com.example.data.MediaRepository
@@ -72,6 +74,7 @@ data class CameraUiState(
     val recordingElapsedMs: Long = 0L,
     val lastCapturedUri: Uri? = null,
     // Overlays & Telemetry
+    val trackedFaces: List<TrackedFaceBox> = emptyList(),
     val telemetry: TelemetryFrame = TelemetryFrame(),
     val levelDegrees: Float = 0f,
     val showQuickSettings: Boolean = false,
@@ -105,6 +108,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     private var timerJob: Job? = null
     private var burstJob: Job? = null
     private var toastJob: Job? = null
+    @Volatile
+    private var activeViewportRatio: Float = 0f
 
     init {
         viewModelScope.launch {
@@ -404,8 +409,33 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { settingsRepo.update { it.copy(showHorizonLevel = !it.showHorizonLevel) } }
     }
 
-    fun toggleAspectGuide() {
-        viewModelScope.launch { settingsRepo.update { it.copy(showAspectGuide = !it.showAspectGuide) } }
+    fun toggleFaceTracking() {
+        val next = !_uiState.value.settings.faceTrackingEnabled
+        if (!next) {
+            _uiState.update { it.copy(trackedFaces = emptyList()) }
+        }
+        viewModelScope.launch { settingsRepo.update { it.copy(faceTrackingEnabled = next) } }
+        showToast(if (next) "Face tracking enabled" else "Face tracking off")
+    }
+
+    fun toggleFacePriorityFocus() {
+        val next = !_uiState.value.settings.facePriorityFocus
+        viewModelScope.launch { settingsRepo.update { it.copy(facePriorityFocus = next) } }
+    }
+
+    fun setSavePhotoLocation(enabled: Boolean) {
+        viewModelScope.launch { settingsRepo.update { it.copy(savePhotoLocation = enabled) } }
+    }
+
+    fun setActiveViewportRatio(widthOverHeight: Float) {
+        if (widthOverHeight > 0f) {
+            activeViewportRatio = widthOverHeight
+        }
+    }
+
+    fun updateTrackedFaces(faces: List<TrackedFaceBox>) {
+        if (faces.isEmpty() && _uiState.value.trackedFaces.isEmpty()) return
+        _uiState.update { it.copy(trackedFaces = faces) }
     }
 
     fun updateTelemetry(frame: TelemetryFrame) {
@@ -492,8 +522,18 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     private fun executeSingleCapture(silent: Boolean = false) {
         val s = _uiState.value
         if (s.isCapturing) return
-        _uiState.update { it.copy(isCapturing = true, shutterFlashTick = System.currentTimeMillis()) }
+        val captureTimeMillis = System.currentTimeMillis()
+        _uiState.update { it.copy(isCapturing = true, shutterFlashTick = captureTimeMillis) }
         viewModelScope.launch {
+            val captureLocation = if (
+                s.settings.savePhotoLocation &&
+                PermissionsHelper.hasLocationPermission(getApplication())
+            ) {
+                LocationHelper.getFreshLocation(getApplication(), timeoutMs = 1200L)
+            } else {
+                null
+            }
+
             val result = engine.capturePhoto(
                 filter = s.activeFilter,
                 filterIntensity = s.filterIntensity,
@@ -502,12 +542,22 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 relativeFolder = s.settings.saveLocationFolder,
                 mirrorFront = s.settings.mirrorFrontCamera,
                 isFrontCamera = s.lensFacing == CameraSelector.LENS_FACING_FRONT,
-                stripLocation = s.settings.stripLocationOnExport,
+                stripLocation = !s.settings.savePhotoLocation,
                 preserveExif = s.settings.preserveExif,
+                captureTimeMillis = captureTimeMillis,
+                captureLocation = captureLocation,
+                targetAspectRatio = activeViewportRatio,
             )
-            result.onSuccess { uri ->
-                _uiState.update { it.copy(isCapturing = false, lastCapturedUri = uri) }
-                if (!silent) showToast("Saved • ${s.activeFilter.name}")
+            result.onSuccess { saved ->
+                _uiState.update { it.copy(isCapturing = false, lastCapturedUri = saved.uri) }
+                if (!silent) {
+                    val statusSuffix = when {
+                        saved.hasVerifiedGps -> " • GPS"
+                        s.settings.savePhotoLocation && captureLocation == null -> " • No GPS fix"
+                        else -> ""
+                    }
+                    showToast("Saved • ${s.activeFilter.name}$statusSuffix")
+                }
             }.onFailure { err ->
                 _uiState.update {
                     it.copy(

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.location.Location
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -18,6 +19,8 @@ import java.io.InputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.abs
 
 data class ExifMetadata(
     val cameraMake: String? = null,
@@ -27,17 +30,74 @@ data class ExifMetadata(
     val aperture: String? = null,
     val focalLength: String? = null,
     val dateTaken: String? = null,
+    val dateDigitized: String? = null,
+    val offsetTimeOriginal: String? = null,
     val dimensions: String? = null,
     val flash: String? = null,
     val whiteBalance: String? = null,
     val hasGps: Boolean = false,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val altitude: Double? = null,
+    val gpsTimestamp: String? = null,
+)
+
+data class SavedImageResult(
+    val uri: Uri,
+    val hasVerifiedTimestamp: Boolean,
+    val hasVerifiedGps: Boolean,
+    val savedDateTime: String?,
+    val savedOffsetTime: String?,
 )
 
 object ImageExportHelper {
 
-    fun generateFileName(prefix: String = "MIRA", ext: String = "jpg"): String {
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+    fun generateFileName(prefix: String = "MIRA", ext: String = "jpg", timeMillis: Long = System.currentTimeMillis()): String {
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date(timeMillis))
         return "${prefix}_$stamp.$ext"
+    }
+
+    /** Formats epoch ms into EXIF local datetime (`yyyy:MM:dd HH:mm:ss`) and timezone offset (`±HH:MM`). */
+    fun formatExifTimestamp(timeMillis: Long, timeZone: TimeZone = TimeZone.getDefault()): Pair<String, String> {
+        val dateFmt = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).apply {
+            this.timeZone = timeZone
+        }
+        val offsetMillis = timeZone.getOffset(timeMillis)
+        val sign = if (offsetMillis >= 0) "+" else "-"
+        val absMinutes = abs(offsetMillis) / 60_000
+        val hours = absMinutes / 60
+        val minutes = absMinutes % 60
+        val offset = String.format(Locale.US, "%s%02d:%02d", sign, hours, minutes)
+        return dateFmt.format(Date(timeMillis)) to offset
+    }
+
+    /** Formats EXIF `yyyy:MM:dd HH:mm:ss` + optional offset into separate friendly date and time strings. */
+    fun formatDisplayDateTime(exifDate: String?, offsetTime: String? = null): Pair<String?, String?> {
+        if (exifDate.isNullOrBlank()) return null to null
+        val parsed = runCatching {
+            SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).parse(exifDate)
+        }.getOrNull() ?: return exifDate to null
+        val d = SimpleDateFormat("MMM d, yyyy", Locale.US).format(parsed)
+        val tBase = SimpleDateFormat("HH:mm:ss", Locale.US).format(parsed)
+        val t = if (!offsetTime.isNullOrBlank()) "$tBase (UTC$offsetTime)" else tBase
+        return d to t
+    }
+
+    /** Center-crops bitmap to match the target width/height aspect ratio without stretching. */
+    fun cropBitmapToAspectRatio(source: Bitmap, targetWidthOverHeight: Float): Bitmap {
+        if (targetWidthOverHeight <= 0f || source.width <= 0 || source.height <= 0) return source
+        val srcRatio = source.width.toFloat() / source.height.toFloat()
+        if (abs(srcRatio - targetWidthOverHeight) < 0.02f) return source
+
+        return if (srcRatio > targetWidthOverHeight) {
+            val cropW = (source.height * targetWidthOverHeight).toInt().coerceIn(1, source.width)
+            val left = (source.width - cropW) / 2
+            Bitmap.createBitmap(source, left, 0, cropW, source.height)
+        } else {
+            val cropH = (source.width / targetWidthOverHeight).toInt().coerceIn(1, source.height)
+            val top = (source.height - cropH) / 2
+            Bitmap.createBitmap(source, 0, top, source.width, cropH)
+        }
     }
 
     suspend fun saveBitmapToMediaStore(
@@ -47,10 +107,12 @@ object ImageExportHelper {
         quality: Int = 92,
         relativeFolder: String = "DCIM/MIRA",
         filePrefix: String = "MIRA",
+        captureTimeMillis: Long = System.currentTimeMillis(),
+        captureLocation: Location? = null,
         sourceUriForExif: Uri? = null,
         preserveExif: Boolean = true,
         stripLocation: Boolean = false,
-    ): Uri? = withContext(Dispatchers.IO) {
+    ): SavedImageResult? = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         val useFormat = if (format == ImageFormatOption.PNG) {
             Bitmap.CompressFormat.PNG
@@ -59,13 +121,15 @@ object ImageExportHelper {
         }
         val mime = if (useFormat == Bitmap.CompressFormat.PNG) "image/png" else "image/jpeg"
         val ext = if (useFormat == Bitmap.CompressFormat.PNG) "png" else "jpg"
-        val displayName = generateFileName(filePrefix, ext)
+        val displayName = generateFileName(filePrefix, ext, captureTimeMillis)
 
         val safeFolder = relativeFolder.trim().trimStart('/').ifBlank { "DCIM/MIRA" }
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
             put(MediaStore.Images.Media.MIME_TYPE, mime)
-            put(MediaStore.Images.Media.DATE_TAKEN, System.currentTimeMillis())
+            put(MediaStore.Images.Media.DATE_TAKEN, captureTimeMillis)
+            put(MediaStore.Images.Media.DATE_ADDED, captureTimeMillis / 1000L)
+            put(MediaStore.Images.Media.DATE_MODIFIED, captureTimeMillis / 1000L)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(MediaStore.Images.Media.RELATIVE_PATH, safeFolder)
                 put(MediaStore.Images.Media.IS_PENDING, 1)
@@ -83,8 +147,14 @@ object ImageExportHelper {
                 return@withContext null
             }
 
-            // Copy or strip EXIF tags for JPEG outputs
-            if (useFormat == Bitmap.CompressFormat.JPEG && (preserveExif || stripLocation)) {
+            val (exifDateTime, exifOffset) = formatExifTimestamp(captureTimeMillis)
+            var verifiedTimestamp = false
+            var verifiedGps = false
+            var actualDateTime: String? = null
+            var actualOffset: String? = null
+
+            // Write genuine EXIF timestamp + optional GPS directly into the JPEG file
+            if (useFormat == Bitmap.CompressFormat.JPEG) {
                 runCatching {
                     resolver.openFileDescriptor(targetUri, "rw")?.use { pfd ->
                         val dstExif = ExifInterface(pfd.fileDescriptor)
@@ -93,14 +163,39 @@ object ImageExportHelper {
                                 val srcExif = ExifInterface(srcStream)
                                 copyBasicExif(srcExif, dstExif, includeGps = !stripLocation)
                             }
-                        } else if (stripLocation) {
-                            dstExif.setAttribute(ExifInterface.TAG_GPS_LATITUDE, null)
-                            dstExif.setAttribute(ExifInterface.TAG_GPS_LONGITUDE, null)
-                            dstExif.setAttribute(ExifInterface.TAG_GPS_ALTITUDE, null)
                         }
+
+                        // Ensure genuine capture timestamps & local timezone offset are always set
+                        if (dstExif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL).isNullOrBlank()) {
+                            dstExif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, exifDateTime)
+                        }
+                        if (dstExif.getAttribute(ExifInterface.TAG_DATETIME_DIGITIZED).isNullOrBlank()) {
+                            dstExif.setAttribute(ExifInterface.TAG_DATETIME_DIGITIZED, exifDateTime)
+                        }
+                        dstExif.setAttribute(ExifInterface.TAG_DATETIME, exifDateTime)
+                        dstExif.setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, exifOffset)
+                        dstExif.setAttribute(ExifInterface.TAG_OFFSET_TIME_DIGITIZED, exifOffset)
+                        dstExif.setAttribute(ExifInterface.TAG_OFFSET_TIME, exifOffset)
                         dstExif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
-                        dstExif.setAttribute(ExifInterface.TAG_SOFTWARE, "MIRA Camera 1.0")
+                        dstExif.setAttribute(ExifInterface.TAG_SOFTWARE, "MIRA Camera 1.1")
+
+                        if (stripLocation) {
+                            clearGpsTags(dstExif)
+                        } else if (captureLocation != null) {
+                            dstExif.setGpsInfo(captureLocation)
+                        }
                         dstExif.saveAttributes()
+                    }
+                }
+
+                // Re-open the actual written file to verify EXIF tags were genuinely persisted
+                runCatching {
+                    resolver.openInputStream(targetUri)?.use { verifyStream ->
+                        val check = ExifInterface(verifyStream)
+                        actualDateTime = check.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+                        actualOffset = check.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
+                        verifiedTimestamp = !actualDateTime.isNullOrBlank()
+                        verifiedGps = check.latLong != null
                     }
                 }
             }
@@ -109,7 +204,14 @@ object ImageExportHelper {
                 val publish = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
                 resolver.update(targetUri, publish, null, null)
             }
-            targetUri
+
+            SavedImageResult(
+                uri = targetUri,
+                hasVerifiedTimestamp = verifiedTimestamp,
+                hasVerifiedGps = verifiedGps,
+                savedDateTime = actualDateTime,
+                savedOffsetTime = actualOffset,
+            )
         } catch (_: Throwable) {
             runCatching { resolver.delete(targetUri, null, null) }
             null
@@ -165,6 +267,11 @@ object ImageExportHelper {
                     if (it > 0 && it < 1.0) "1/${(1.0 / it).toInt()}s" else "${String.format(Locale.US, "%.1f", it)}s"
                 }
                 val latLong = exif.latLong
+                val alt = exif.getAltitude(Double.NaN).takeIf { !it.isNaN() }
+                val gpsDate = exif.getAttribute(ExifInterface.TAG_GPS_DATESTAMP)
+                val gpsTime = exif.getAttribute(ExifInterface.TAG_GPS_TIMESTAMP)
+                val gpsStamp = listOfNotNull(gpsDate, gpsTime).joinToString(" ").ifBlank { null }
+
                 ExifMetadata(
                     cameraMake = exif.getAttribute(ExifInterface.TAG_MAKE),
                     cameraModel = exif.getAttribute(ExifInterface.TAG_MODEL),
@@ -176,15 +283,36 @@ object ImageExportHelper {
                         .takeIf { it > 0 }?.let { "${String.format(Locale.US, "%.1f", it)} mm" },
                     dateTaken = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
                         ?: exif.getAttribute(ExifInterface.TAG_DATETIME),
+                    dateDigitized = exif.getAttribute(ExifInterface.TAG_DATETIME_DIGITIZED),
+                    offsetTimeOriginal = exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL),
                     dimensions = if (w > 0 && h > 0) "$w × $h" else null,
                     flash = exif.getAttributeInt(ExifInterface.TAG_FLASH, -1)
                         .takeIf { it >= 0 }?.let { if ((it and 1) == 1) "Fired" else "Off" },
                     whiteBalance = exif.getAttributeInt(ExifInterface.TAG_WHITE_BALANCE, -1)
                         .takeIf { it >= 0 }?.let { if (it == 0) "Auto" else "Manual" },
                     hasGps = latLong != null,
+                    latitude = latLong?.getOrNull(0),
+                    longitude = latLong?.getOrNull(1),
+                    altitude = alt,
+                    gpsTimestamp = gpsStamp,
                 )
             } ?: ExifMetadata()
         }.getOrDefault(ExifMetadata())
+    }
+
+    private fun clearGpsTags(exif: ExifInterface) {
+        val gpsTags = listOf(
+            ExifInterface.TAG_GPS_LATITUDE,
+            ExifInterface.TAG_GPS_LATITUDE_REF,
+            ExifInterface.TAG_GPS_LONGITUDE,
+            ExifInterface.TAG_GPS_LONGITUDE_REF,
+            ExifInterface.TAG_GPS_ALTITUDE,
+            ExifInterface.TAG_GPS_ALTITUDE_REF,
+            ExifInterface.TAG_GPS_TIMESTAMP,
+            ExifInterface.TAG_GPS_DATESTAMP,
+            ExifInterface.TAG_GPS_PROCESSING_METHOD,
+        )
+        gpsTags.forEach { exif.setAttribute(it, null) }
     }
 
     private fun readOrientationDegrees(context: Context, uri: Uri): Float {
@@ -209,6 +337,10 @@ object ImageExportHelper {
             ExifInterface.TAG_MODEL,
             ExifInterface.TAG_DATETIME,
             ExifInterface.TAG_DATETIME_ORIGINAL,
+            ExifInterface.TAG_DATETIME_DIGITIZED,
+            ExifInterface.TAG_OFFSET_TIME_ORIGINAL,
+            ExifInterface.TAG_OFFSET_TIME_DIGITIZED,
+            ExifInterface.TAG_OFFSET_TIME,
             ExifInterface.TAG_EXPOSURE_TIME,
             ExifInterface.TAG_F_NUMBER,
             ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
@@ -224,12 +356,25 @@ object ImageExportHelper {
                     ExifInterface.TAG_GPS_LONGITUDE,
                     ExifInterface.TAG_GPS_LONGITUDE_REF,
                     ExifInterface.TAG_GPS_ALTITUDE,
+                    ExifInterface.TAG_GPS_ALTITUDE_REF,
+                    ExifInterface.TAG_GPS_TIMESTAMP,
+                    ExifInterface.TAG_GPS_DATESTAMP,
                 )
             )
         }
         tags.forEach { tag ->
             src.getAttribute(tag)?.let { dst.setAttribute(tag, it) }
         }
+    }
+
+    fun openLocationInMaps(context: Context, latitude: Double, longitude: Double, label: String = "MIRA Photo"): Boolean {
+        val encodedLabel = Uri.encode(label)
+        val geoUri = Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude($encodedLabel)")
+        val intent = Intent(Intent.ACTION_VIEW, geoUri)
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
     }
 
     fun shareMedia(context: Context, uri: Uri, isVideo: Boolean = false) {

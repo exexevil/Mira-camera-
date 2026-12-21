@@ -29,8 +29,14 @@ Requirements: JDK 21 and Android SDK (API 37).
 
 ```bash
 chmod +x gradlew
-./gradlew --no-daemon clean testDebugUnitTest lintDebug :app:assembleDebug
+./gradlew --no-daemon testDebugUnitTest lintDebug :app:assembleDebug
 ```
 
 The Debug APK will be generated at:
 `app/build/outputs/apk/debug/app-debug.apk`
+
+## Privacy & Verification Notes
+
+- Face detection runs offline using the bundled ML Kit model (`com.google.mlkit:face-detection:16.1.7`).
+- Optional **Save Photo Location** defaults **OFF**, uses foreground-only Android `LocationManager`, and stores coordinates solely inside local photo EXIF metadata.
+- Automated checks run unit tests, Robolectric tests, Android Lint, and APK assembly; physical-device testing is not performed by CI.

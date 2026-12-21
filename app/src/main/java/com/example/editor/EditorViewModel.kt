@@ -227,7 +227,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                     customPresets = presets,
                     highQualityEffects = true,
                 )
-                val exportedUri = ImageExportHelper.saveBitmapToMediaStore(
+                val exportedResult = ImageExportHelper.saveBitmapToMediaStore(
                     context = getApplication(),
                     bitmap = processed,
                     format = format,
@@ -240,7 +240,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 )
                 if (processed !== fullSrc) processed.recycle()
                 fullSrc.recycle()
-                exportedUri
+                exportedResult?.uri
             }
             _uiState.update {
                 it.copy(

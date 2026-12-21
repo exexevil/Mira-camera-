@@ -60,14 +60,19 @@ data class MiraSettings(
     val mirrorFrontCamera: Boolean = true,
     val saveLocationFolder: String = "DCIM/MIRA",
     val highQualityCapture: Boolean = true,
-    // Overlays
+    // Overlays & Vision
     val gridOverlay: GridOverlayType = GridOverlayType.RULE_OF_THIRDS,
+    val faceTrackingEnabled: Boolean = true,
+    val facePriorityFocus: Boolean = false,
     val showHistogram: Boolean = false,
     val showFocusPeaking: Boolean = false,
     val showZebraStripes: Boolean = false,
     val showHorizonLevel: Boolean = true,
     val autoLevelAssist: Boolean = true,
-    val showAspectGuide: Boolean = false,
+    // Metadata & Privacy
+    val savePhotoLocation: Boolean = false,
+    val preserveExif: Boolean = true,
+    val stripLocationOnExport: Boolean = false,
     // Controls & Gestures
     val volumeKeyAction: VolumeKeyAction = VolumeKeyAction.SHUTTER,
     val enableAdvancedGestures: Boolean = true,
@@ -80,8 +85,6 @@ data class MiraSettings(
     val galleryLayout: GalleryLayoutMode = GalleryLayoutMode.GRID,
     val galleryColumns: Int = 3,
     val editorDefaultExportScale: Int = 100,
-    val preserveExif: Boolean = true,
-    val stripLocationOnExport: Boolean = false,
     // Favourites
     val favouriteFilterIds: Set<String> = setOf("film_portra", "cine_teal", "bw_silver", "warm_golden"),
 )
@@ -102,12 +105,17 @@ class SettingsRepository(private val context: Context) {
         val HIGH_QUALITY = booleanPreferencesKey("high_quality")
 
         val GRID_OVERLAY = stringPreferencesKey("grid_overlay")
+        val FACE_TRACKING = booleanPreferencesKey("face_tracking_enabled")
+        val FACE_PRIORITY_FOCUS = booleanPreferencesKey("face_priority_focus")
         val SHOW_HISTOGRAM = booleanPreferencesKey("show_histogram")
         val SHOW_FOCUS_PEAKING = booleanPreferencesKey("show_focus_peaking")
         val SHOW_ZEBRA = booleanPreferencesKey("show_zebra")
         val SHOW_HORIZON = booleanPreferencesKey("show_horizon")
         val AUTO_LEVEL = booleanPreferencesKey("auto_level")
-        val SHOW_ASPECT_GUIDE = booleanPreferencesKey("show_aspect_guide")
+
+        val SAVE_PHOTO_LOCATION = booleanPreferencesKey("save_photo_location")
+        val PRESERVE_EXIF = booleanPreferencesKey("preserve_exif")
+        val STRIP_LOCATION = booleanPreferencesKey("strip_location")
 
         val VOLUME_KEY_ACTION = stringPreferencesKey("volume_key_action")
         val ADVANCED_GESTURES = booleanPreferencesKey("advanced_gestures")
@@ -120,85 +128,14 @@ class SettingsRepository(private val context: Context) {
         val GALLERY_LAYOUT = stringPreferencesKey("gallery_layout")
         val GALLERY_COLUMNS = intPreferencesKey("gallery_columns")
         val EDITOR_EXPORT_SCALE = intPreferencesKey("editor_export_scale")
-        val PRESERVE_EXIF = booleanPreferencesKey("preserve_exif")
-        val STRIP_LOCATION = booleanPreferencesKey("strip_location")
         val FAVOURITE_FILTERS = stringSetPreferencesKey("favourite_filters")
     }
 
-    val settingsFlow: Flow<MiraSettings> = context.miraDataStore.data.map { p ->
-        MiraSettings(
-            defaultMode = p[Keys.DEFAULT_MODE] ?: "PHOTO",
-            defaultFilterId = p[Keys.DEFAULT_FILTER_ID] ?: "natural_pure",
-            defaultFilterIntensity = p[Keys.DEFAULT_FILTER_INTENSITY] ?: 0.85f,
-            aspectRatio = enumOrDefault(p[Keys.ASPECT_RATIO], AspectRatioOption.RATIO_4_3),
-            jpegQuality = (p[Keys.JPEG_QUALITY] ?: 92).coerceIn(50, 100),
-            imageFormat = enumOrDefault(p[Keys.IMAGE_FORMAT], ImageFormatOption.JPEG),
-            videoQualityLabel = p[Keys.VIDEO_QUALITY] ?: "FHD",
-            timerSeconds = p[Keys.TIMER_SECONDS] ?: 0,
-            mirrorFrontCamera = p[Keys.MIRROR_FRONT] ?: true,
-            saveLocationFolder = p[Keys.SAVE_FOLDER] ?: "DCIM/MIRA",
-            highQualityCapture = p[Keys.HIGH_QUALITY] ?: true,
-            gridOverlay = enumOrDefault(p[Keys.GRID_OVERLAY], GridOverlayType.RULE_OF_THIRDS),
-            showHistogram = p[Keys.SHOW_HISTOGRAM] ?: false,
-            showFocusPeaking = p[Keys.SHOW_FOCUS_PEAKING] ?: false,
-            showZebraStripes = p[Keys.SHOW_ZEBRA] ?: false,
-            showHorizonLevel = p[Keys.SHOW_HORIZON] ?: true,
-            autoLevelAssist = p[Keys.AUTO_LEVEL] ?: true,
-            showAspectGuide = p[Keys.SHOW_ASPECT_GUIDE] ?: false,
-            volumeKeyAction = enumOrDefault(p[Keys.VOLUME_KEY_ACTION], VolumeKeyAction.SHUTTER),
-            enableAdvancedGestures = p[Keys.ADVANCED_GESTURES] ?: true,
-            enableHaptics = p[Keys.HAPTICS] ?: true,
-            enableAnimations = p[Keys.ANIMATIONS] ?: true,
-            enableDoubleTapZoomReset = p[Keys.DOUBLE_TAP_ZOOM] ?: true,
-            enableSwipeModeSwitch = p[Keys.SWIPE_MODE] ?: true,
-            enableHoldBurst = p[Keys.HOLD_BURST] ?: true,
-            galleryLayout = enumOrDefault(p[Keys.GALLERY_LAYOUT], GalleryLayoutMode.GRID),
-            galleryColumns = (p[Keys.GALLERY_COLUMNS] ?: 3).coerceIn(2, 5),
-            editorDefaultExportScale = (p[Keys.EDITOR_EXPORT_SCALE] ?: 100).coerceIn(25, 100),
-            preserveExif = p[Keys.PRESERVE_EXIF] ?: true,
-            stripLocationOnExport = p[Keys.STRIP_LOCATION] ?: false,
-            favouriteFilterIds = p[Keys.FAVOURITE_FILTERS]
-                ?: setOf("film_portra", "cine_teal", "bw_silver", "warm_golden"),
-        )
-    }
+    val settingsFlow: Flow<MiraSettings> = context.miraDataStore.data.map { p -> readFromPreferences(p) }
 
     suspend fun update(block: (MiraSettings) -> MiraSettings) {
         context.miraDataStore.edit { p ->
-            val current = MiraSettings(
-                defaultMode = p[Keys.DEFAULT_MODE] ?: "PHOTO",
-                defaultFilterId = p[Keys.DEFAULT_FILTER_ID] ?: "natural_pure",
-                defaultFilterIntensity = p[Keys.DEFAULT_FILTER_INTENSITY] ?: 0.85f,
-                aspectRatio = enumOrDefault(p[Keys.ASPECT_RATIO], AspectRatioOption.RATIO_4_3),
-                jpegQuality = (p[Keys.JPEG_QUALITY] ?: 92).coerceIn(50, 100),
-                imageFormat = enumOrDefault(p[Keys.IMAGE_FORMAT], ImageFormatOption.JPEG),
-                videoQualityLabel = p[Keys.VIDEO_QUALITY] ?: "FHD",
-                timerSeconds = p[Keys.TIMER_SECONDS] ?: 0,
-                mirrorFrontCamera = p[Keys.MIRROR_FRONT] ?: true,
-                saveLocationFolder = p[Keys.SAVE_FOLDER] ?: "DCIM/MIRA",
-                highQualityCapture = p[Keys.HIGH_QUALITY] ?: true,
-                gridOverlay = enumOrDefault(p[Keys.GRID_OVERLAY], GridOverlayType.RULE_OF_THIRDS),
-                showHistogram = p[Keys.SHOW_HISTOGRAM] ?: false,
-                showFocusPeaking = p[Keys.SHOW_FOCUS_PEAKING] ?: false,
-                showZebraStripes = p[Keys.SHOW_ZEBRA] ?: false,
-                showHorizonLevel = p[Keys.SHOW_HORIZON] ?: true,
-                autoLevelAssist = p[Keys.AUTO_LEVEL] ?: true,
-                showAspectGuide = p[Keys.SHOW_ASPECT_GUIDE] ?: false,
-                volumeKeyAction = enumOrDefault(p[Keys.VOLUME_KEY_ACTION], VolumeKeyAction.SHUTTER),
-                enableAdvancedGestures = p[Keys.ADVANCED_GESTURES] ?: true,
-                enableHaptics = p[Keys.HAPTICS] ?: true,
-                enableAnimations = p[Keys.ANIMATIONS] ?: true,
-                enableDoubleTapZoomReset = p[Keys.DOUBLE_TAP_ZOOM] ?: true,
-                enableSwipeModeSwitch = p[Keys.SWIPE_MODE] ?: true,
-                enableHoldBurst = p[Keys.HOLD_BURST] ?: true,
-                galleryLayout = enumOrDefault(p[Keys.GALLERY_LAYOUT], GalleryLayoutMode.GRID),
-                galleryColumns = (p[Keys.GALLERY_COLUMNS] ?: 3).coerceIn(2, 5),
-                editorDefaultExportScale = (p[Keys.EDITOR_EXPORT_SCALE] ?: 100).coerceIn(25, 100),
-                preserveExif = p[Keys.PRESERVE_EXIF] ?: true,
-                stripLocationOnExport = p[Keys.STRIP_LOCATION] ?: false,
-                favouriteFilterIds = p[Keys.FAVOURITE_FILTERS]
-                    ?: setOf("film_portra", "cine_teal", "bw_silver", "warm_golden"),
-            )
-            val updated = block(current)
+            val updated = block(readFromPreferences(p))
             p[Keys.DEFAULT_MODE] = updated.defaultMode
             p[Keys.DEFAULT_FILTER_ID] = updated.defaultFilterId
             p[Keys.DEFAULT_FILTER_INTENSITY] = updated.defaultFilterIntensity
@@ -211,12 +148,16 @@ class SettingsRepository(private val context: Context) {
             p[Keys.SAVE_FOLDER] = updated.saveLocationFolder
             p[Keys.HIGH_QUALITY] = updated.highQualityCapture
             p[Keys.GRID_OVERLAY] = updated.gridOverlay.name
+            p[Keys.FACE_TRACKING] = updated.faceTrackingEnabled
+            p[Keys.FACE_PRIORITY_FOCUS] = updated.facePriorityFocus
             p[Keys.SHOW_HISTOGRAM] = updated.showHistogram
             p[Keys.SHOW_FOCUS_PEAKING] = updated.showFocusPeaking
             p[Keys.SHOW_ZEBRA] = updated.showZebraStripes
             p[Keys.SHOW_HORIZON] = updated.showHorizonLevel
             p[Keys.AUTO_LEVEL] = updated.autoLevelAssist
-            p[Keys.SHOW_ASPECT_GUIDE] = updated.showAspectGuide
+            p[Keys.SAVE_PHOTO_LOCATION] = updated.savePhotoLocation
+            p[Keys.PRESERVE_EXIF] = updated.preserveExif
+            p[Keys.STRIP_LOCATION] = updated.stripLocationOnExport
             p[Keys.VOLUME_KEY_ACTION] = updated.volumeKeyAction.name
             p[Keys.ADVANCED_GESTURES] = updated.enableAdvancedGestures
             p[Keys.HAPTICS] = updated.enableHaptics
@@ -227,8 +168,6 @@ class SettingsRepository(private val context: Context) {
             p[Keys.GALLERY_LAYOUT] = updated.galleryLayout.name
             p[Keys.GALLERY_COLUMNS] = updated.galleryColumns
             p[Keys.EDITOR_EXPORT_SCALE] = updated.editorDefaultExportScale
-            p[Keys.PRESERVE_EXIF] = updated.preserveExif
-            p[Keys.STRIP_LOCATION] = updated.stripLocationOnExport
             p[Keys.FAVOURITE_FILTERS] = updated.favouriteFilterIds
         }
     }
@@ -240,6 +179,43 @@ class SettingsRepository(private val context: Context) {
             s.copy(favouriteFilterIds = next)
         }
     }
+
+    private fun readFromPreferences(p: Preferences): MiraSettings = MiraSettings(
+        defaultMode = p[Keys.DEFAULT_MODE] ?: "PHOTO",
+        defaultFilterId = p[Keys.DEFAULT_FILTER_ID] ?: "natural_pure",
+        defaultFilterIntensity = p[Keys.DEFAULT_FILTER_INTENSITY] ?: 0.85f,
+        aspectRatio = enumOrDefault(p[Keys.ASPECT_RATIO], AspectRatioOption.RATIO_4_3),
+        jpegQuality = (p[Keys.JPEG_QUALITY] ?: 92).coerceIn(50, 100),
+        imageFormat = enumOrDefault(p[Keys.IMAGE_FORMAT], ImageFormatOption.JPEG),
+        videoQualityLabel = p[Keys.VIDEO_QUALITY] ?: "FHD",
+        timerSeconds = p[Keys.TIMER_SECONDS] ?: 0,
+        mirrorFrontCamera = p[Keys.MIRROR_FRONT] ?: true,
+        saveLocationFolder = p[Keys.SAVE_FOLDER] ?: "DCIM/MIRA",
+        highQualityCapture = p[Keys.HIGH_QUALITY] ?: true,
+        gridOverlay = enumOrDefault(p[Keys.GRID_OVERLAY], GridOverlayType.RULE_OF_THIRDS),
+        faceTrackingEnabled = p[Keys.FACE_TRACKING] ?: true,
+        facePriorityFocus = p[Keys.FACE_PRIORITY_FOCUS] ?: false,
+        showHistogram = p[Keys.SHOW_HISTOGRAM] ?: false,
+        showFocusPeaking = p[Keys.SHOW_FOCUS_PEAKING] ?: false,
+        showZebraStripes = p[Keys.SHOW_ZEBRA] ?: false,
+        showHorizonLevel = p[Keys.SHOW_HORIZON] ?: true,
+        autoLevelAssist = p[Keys.AUTO_LEVEL] ?: true,
+        savePhotoLocation = p[Keys.SAVE_PHOTO_LOCATION] ?: false,
+        preserveExif = p[Keys.PRESERVE_EXIF] ?: true,
+        stripLocationOnExport = p[Keys.STRIP_LOCATION] ?: false,
+        volumeKeyAction = enumOrDefault(p[Keys.VOLUME_KEY_ACTION], VolumeKeyAction.SHUTTER),
+        enableAdvancedGestures = p[Keys.ADVANCED_GESTURES] ?: true,
+        enableHaptics = p[Keys.HAPTICS] ?: true,
+        enableAnimations = p[Keys.ANIMATIONS] ?: true,
+        enableDoubleTapZoomReset = p[Keys.DOUBLE_TAP_ZOOM] ?: true,
+        enableSwipeModeSwitch = p[Keys.SWIPE_MODE] ?: true,
+        enableHoldBurst = p[Keys.HOLD_BURST] ?: true,
+        galleryLayout = enumOrDefault(p[Keys.GALLERY_LAYOUT], GalleryLayoutMode.GRID),
+        galleryColumns = (p[Keys.GALLERY_COLUMNS] ?: 3).coerceIn(2, 5),
+        editorDefaultExportScale = (p[Keys.EDITOR_EXPORT_SCALE] ?: 100).coerceIn(25, 100),
+        favouriteFilterIds = p[Keys.FAVOURITE_FILTERS]
+            ?: setOf("film_portra", "cine_teal", "bw_silver", "warm_golden"),
+    )
 
     private inline fun <reified T : Enum<T>> enumOrDefault(raw: String?, fallback: T): T {
         if (raw.isNullOrBlank()) return fallback

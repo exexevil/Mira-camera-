@@ -9,12 +9,13 @@
 ## Major Features
 
 ### Camera Engine
-- **Live CameraX 1.6.2 Viewfinder** with automatic lifecycle management and front/rear lens switching.
+- **Live CameraX 1.6.2 Viewfinder** with `UseCaseGroup` + `ViewPort` framing, pure `#000000` black letterboxing around `4:3`, `16:9`, `1:1`, and sensor-native `Full` aspect ratios, and all overlays clipped strictly inside the preview frame.
+- **Real-Time Offline Face Tracking**: Bundled **ML Kit Face Detection (`16.1.7`)** renders clean thin yellow/amber rounded rectangular outlines with adaptive EMA smoothing, rotation/mirroring/crop coordinate mapping, and optional throttled face-priority AE/AF metering.
 - **Shooting Modes**: Photo, Video, Portrait/Bokeh (vendor extension when available), Night (vendor extension when available), HDR (vendor extension when available), and Pro.
 - **Genuine Hardware-Gated Pro Controls**: ISO, shutter speed, exposure compensation (EV), white balance presets, manual focus distance, AE/AF lock, JPEG/PNG/HEIF/RAW+JPEG format detection based on real `CameraCharacteristics`.
-- **Optical Viewfinder Tools**: Live luminance histogram, focus peaking edge overlay, zebra highlight clipping warnings, rule-of-thirds / square / golden-ratio grids, accelerometer horizon level with auto-level highlight, and aspect ratio guides.
-- **Video Recording**: Supported resolution detection (`SD`/`HD`/`FHD`/`UHD 4K`), recording timer and tally badge, pause/resume, optional audio recording, and flash/torch support.
-- **Capture Extras**: Self-timer (`3s`/`5s`/`10s`), hold-shutter burst capture, aspect ratio switching, and hardware volume-button shutter/zoom.
+- **Optical Viewfinder Tools**: Live **RGB • Y** histogram computed via ITU-R BT.601 YUV conversion, focus peaking edge overlay, zebra highlight clipping warnings, rule-of-thirds / square / golden-ratio grids, and accelerometer horizon level with auto-level highlight.
+- **Video Recording**: Supported resolution detection (`SD`/`HD`/`FHD`/`UHD 4K`), video stabilization detection when supported by the sensor, recording timer and tally badge, pause/resume, optional audio recording, and flash/torch support.
+- **Capture Extras**: Self-timer (`3s`/`5s`/`10s`), hold-shutter burst capture, aspect ratio switching with matching capture crop, genuine EXIF capture timestamps + timezone offsets, optional foreground GPS tagging (OFF by default), and hardware volume-button shutter/zoom.
 
 ### Live Filter Engine (28 Presets, 10 Categories)
 - Categories: **Natural, Warm, Cool, Film, Cinematic, Vintage, Soft, Black & White, Portrait, Artistic** (plus **All** and **Saved** favourites).
@@ -48,17 +49,18 @@
 ## Architecture & Tech Stack
 - **Language**: Kotlin
 - **UI**: Jetpack Compose + Material 3 + custom dark graphite glassmorphism (`Space Grotesk`, `Plus Jakarta Sans`, `JetBrains Mono`)
-- **Camera**: AndroidX CameraX `1.6.2` (`core`, `camera2`, `lifecycle`, `video`, `view`, `extensions`)
+- **Camera**: AndroidX CameraX `1.6.2` (`core`, `camera2`, `lifecycle`, `video`, `view`, `extensions`) + bundled ML Kit Face Detection `16.1.7`
 - **Storage**: Scoped `MediaStore`, `DataStore Preferences` (settings), `Room` (favourites, non-destructive edit recipes, custom presets)
 - **Imaging**: `Coil` + `coil-video`, `AndroidX ExifInterface 1.4.2`, off-thread `ColorMatrix` / LUT / convolution processing
+- **Location (Optional, OFF by default)**: Zero-bloat foreground Android `LocationManager` (`FUSED_PROVIDER` on API 31+, GPS, Network) — never background
 - **Navigation**: Navigation Compose (`camera`, `gallery`, `viewer/{index}`, `editor?uri={uri}`, `settings`)
 
 Packages under `app/src/main/java/com/example/`:
-- `core/` — Settings DataStore, haptics, scoped permissions, MediaStore export & EXIF helpers
+- `core/` — Settings DataStore, haptics, scoped permissions, foreground `LocationHelper`, MediaStore export & verified EXIF timestamp/GPS helpers
 - `data/` — Room database & MediaStore repository
 - `filters/` — 28-preset catalog & unified `FilterProcessor`
-- `camera/` — Hardware capability inspector, YUV telemetry analyzer, CameraX engine, Pro panel, Filter strip, Overlays
-- `gallery/` — Timeline grid, albums, selection mode, full-screen viewer & video player
+- `camera/` — Hardware capability inspector, `CoordinateMapper` & `FaceBoxSmoother`, ML Kit + ITU-R BT.601 YUV telemetry analyzer, CameraX `UseCaseGroup`/`ViewPort` engine, Pro panel, Filter strip, Overlays
+- `gallery/` — Timeline grid, albums, selection mode, full-screen viewer, verified EXIF/GPS sheet with Maps launcher & video player
 - `editor/` — Non-destructive recipe model, processor, undo/redo studio screen
 - `settings/` — Persistent customization & privacy controls
 - `ui/theme/` — Centralized dark graphite & amber brass design tokens and glass components
@@ -66,9 +68,9 @@ Packages under `app/src/main/java/com/example/`:
 ---
 
 ## Compatibility, Permissions & Privacy
-- **Target Compatibility**: Android 7.0+ (API 24+), tested and designed with Android 8.0+ and **Android 13** (including entry/mid-range devices like **realme C31**) in mind.
-- **100% On-Device & Offline**: No accounts, no cloud uploads, no analytics, no internet permission required.
-- **Minimal Permissions**: `CAMERA`, `RECORD_AUDIO` (requested only in Video mode), `VIBRATE`, and scoped media read permissions (`READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_VISUAL_USER_SELECTED`).
+- **Target Compatibility**: Android 7.0+ (API 24+), designed with Android 8.0+ and **Android 13** (including entry/mid-range devices like **realme C31**) in mind. Note: automated verification runs on JVM unit tests, Robolectric, Android Lint, and APK builds — physical device verification has not been run inside this build environment.
+- **100% On-Device & Offline**: No accounts, no cloud uploads, no analytics, no internet permission required. Face detection runs strictly offline via the bundled ML Kit model.
+- **Minimal Permissions**: `CAMERA`, `RECORD_AUDIO` (requested only in Video mode), `VIBRATE`, optional foreground-only `ACCESS_COARSE_LOCATION` / `ACCESS_FINE_LOCATION` (requested only when the user enables *Save Photo Location*, default OFF; never background), and scoped media read permissions (`READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_VISUAL_USER_SELECTED`).
 
 ---
 

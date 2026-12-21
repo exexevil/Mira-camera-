@@ -1,6 +1,8 @@
 package com.example.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,9 +36,13 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -46,6 +52,8 @@ import com.example.core.AspectRatioOption
 import com.example.core.GalleryLayoutMode
 import com.example.core.GridOverlayType
 import com.example.core.ImageFormatOption
+import com.example.core.LocationHelper
+import com.example.core.PermissionsHelper
 import com.example.core.VolumeKeyAction
 import com.example.filters.MiraFilterCatalog
 import com.example.ui.theme.MiraAmber
@@ -66,7 +74,21 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
 ) {
+    val context = LocalContext.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    var permissionRefreshTick by remember { mutableIntStateOf(0) }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        permissionRefreshTick++
+        val granted = results.values.any { it }
+        viewModel.update { it.copy(savePhotoLocation = granted) }
+    }
+
+    val locationStatus = remember(settings.savePhotoLocation, permissionRefreshTick) {
+        LocationHelper.inspectStatus(context, settings.savePhotoLocation)
+    }
 
     BackHandler(onBack = onBack)
 
@@ -142,7 +164,15 @@ fun SettingsScreen(
                         viewModel.update { it.copy(gridOverlay = next) }
                     }
                     Divider()
-                    ToggleSettingRow("Live Histogram", "Show luminance & highlight clipping", settings.showHistogram) { v ->
+                    ToggleSettingRow("Face Tracking", "On-device real-time yellow face outline", settings.faceTrackingEnabled) { v ->
+                        viewModel.update { it.copy(faceTrackingEnabled = v) }
+                    }
+                    Divider()
+                    ToggleSettingRow("Face-Priority Focus", "Gently meter exposure & focus on faces", settings.facePriorityFocus) { v ->
+                        viewModel.update { it.copy(facePriorityFocus = v) }
+                    }
+                    Divider()
+                    ToggleSettingRow("Live Histogram", "Real-time RGB & luminance distribution", settings.showHistogram) { v ->
                         viewModel.update { it.copy(showHistogram = v) }
                     }
                     Divider()
@@ -160,10 +190,6 @@ fun SettingsScreen(
                     Divider()
                     ToggleSettingRow("Auto-Level Highlight", "Glow emerald when perfectly level", settings.autoLevelAssist) { v ->
                         viewModel.update { it.copy(autoLevelAssist = v) }
-                    }
-                    Divider()
-                    ToggleSettingRow("Aspect Ratio Guide", "Shade cropped frame edges", settings.showAspectGuide) { v ->
-                        viewModel.update { it.copy(showAspectGuide = v) }
                     }
                 }
             }
@@ -242,7 +268,24 @@ fun SettingsScreen(
 
             item {
                 SettingsSection("PRIVACY & METADATA") {
-                    ToggleSettingRow("Preserve EXIF Metadata", "Keep camera make, ISO, and exposure tags", settings.preserveExif) { v ->
+                    ToggleSettingRow(
+                        title = "Save Photo Location",
+                        subtitle = "Foreground-only GPS stored strictly inside local EXIF tags. Never uploaded.",
+                        checked = settings.savePhotoLocation,
+                    ) { enable ->
+                        if (!enable) {
+                            viewModel.update { it.copy(savePhotoLocation = false) }
+                        } else if (PermissionsHelper.hasLocationPermission(context)) {
+                            permissionRefreshTick++
+                            viewModel.update { it.copy(savePhotoLocation = true) }
+                        } else {
+                            locationPermissionLauncher.launch(PermissionsHelper.requiredLocationPermissions())
+                        }
+                    }
+                    Divider()
+                    InfoSettingRow("Location Status", locationStatus.label)
+                    Divider()
+                    ToggleSettingRow("Preserve EXIF Metadata", "Keep capture date, time, camera, and ISO tags", settings.preserveExif) { v ->
                         viewModel.update { it.copy(preserveExif = v) }
                     }
                     Divider()
@@ -274,7 +317,7 @@ fun SettingsScreen(
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text("MIRA Camera", style = MaterialTheme.typography.titleMedium, color = MiraTextPrimary)
-                        Text("Version 1.0.0 • Offline Optical Engine", style = MaterialTheme.typography.bodySmall, color = MiraTextSecondary)
+                        Text("Version 1.1.0 • Offline Optical Engine", style = MaterialTheme.typography.bodySmall, color = MiraTextSecondary)
                         Text("No account • Zero tracking • Local processing", style = MaterialTheme.typography.labelSmall, color = MiraAmberBright)
                     }
                 }

@@ -1,7 +1,11 @@
 package com.example
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
+import com.example.core.ImageExportHelper
+import com.example.core.LocationAvailabilityStatus
+import com.example.core.LocationHelper
 import com.example.editor.EditRecipe
 import com.example.filters.FilterProcessor
 import com.example.filters.MiraFilterCatalog
@@ -64,5 +68,31 @@ class ExampleRobolectricTest {
         assertEquals(recipe.exposure, restored.exposure, 0.001f)
         assertEquals(recipe.filterId, restored.filterId)
         assertEquals(recipe.filterIntensity, restored.filterIntensity, 0.001f)
+    }
+
+    @Test
+    fun `crop bitmap to aspect ratio matches visible frame dimensions`() {
+        val portrait4x3 = Bitmap.createBitmap(300, 400, Bitmap.Config.ARGB_8888)
+        val square = ImageExportHelper.cropBitmapToAspectRatio(portrait4x3, 1f)
+        assertEquals(300, square.width)
+        assertEquals(300, square.height)
+
+        val tall9x16 = ImageExportHelper.cropBitmapToAspectRatio(portrait4x3, 9f / 16f)
+        assertEquals(225, tall9x16.width)
+        assertEquals(400, tall9x16.height)
+
+        portrait4x3.recycle()
+        if (square !== portrait4x3) square.recycle()
+        if (tall9x16 !== portrait4x3) tall9x16.recycle()
+    }
+
+    @Test
+    fun `location status reports OFF when disabled and PERMISSION_DENIED when enabled without grant`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals(LocationAvailabilityStatus.OFF, LocationHelper.inspectStatus(context, settingEnabled = false))
+        assertEquals(
+            LocationAvailabilityStatus.PERMISSION_DENIED,
+            LocationHelper.inspectStatus(context, settingEnabled = true),
+        )
     }
 }
