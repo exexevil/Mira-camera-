@@ -27,6 +27,18 @@ A privacy-first Android photography workspace for camera controls, on-device AI,
 |:--:|:--:|:--:|
 | <img src="docs/assets/screenshots/mira-camera-filters.png" alt="Actual MIRA Camera filter selection interface" width="190"> | <img src="docs/assets/screenshots/mira-gallery-grid.png" alt="Actual MIRA Camera gallery grid" width="190"> | <img src="docs/assets/screenshots/mira-editor-ai.png" alt="Actual MIRA Camera AI editor interface" width="190"> |
 
+## Photography moodboard
+
+Illustrative photography used for the website's visual atmosphere. These are not presented as verified MIRA Camera captures.
+
+| Landscape | Botanical | Coast |
+|:--:|:--:|:--:|
+| <img src="docs/assets/screenshots/misty-mountain-valley.jpg" alt="Misty mountain valley" width="260"> | <img src="docs/assets/screenshots/botanical-bloom.jpg" alt="Botanical flower" width="260"> | <img src="docs/assets/screenshots/coastal-cliffs.jpg" alt="Coastal cliffs" width="260"> |
+
+| City at night | Waterfall | Macro detail |
+|:--:|:--:|:--:|
+| <img src="docs/assets/screenshots/urban-night-rain.jpg" alt="Rainy city at night" width="260"> | <img src="docs/assets/screenshots/dramatic-waterfall.jpg" alt="Waterfall in a rocky gorge" width="260"> | <img src="docs/assets/screenshots/macro-fern-dew.jpg" alt="Dew on a fern leaf" width="260"> |
+
 ---
 
 **MIRA Camera** is a privacy-first, luxury dark Android camera application crafted in **Kotlin** and **Jetpack Compose**, combining a genuine **CameraX 1.6.2 + Camera2Interop** photography engine, **28 real-time optical filters**, a **built-in Gallery**, and a **non-destructive Photo Editor** — engineered to remain smooth even on mid-range and entry-level Android 13 devices.
