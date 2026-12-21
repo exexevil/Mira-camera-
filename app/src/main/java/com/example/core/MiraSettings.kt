@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.ai.AIPerformanceMode
 import com.example.ai.AIProcessingQuality
 import com.example.ai.AIProcessingSettings
 import com.example.ai.AIStrengthMode
@@ -57,7 +58,7 @@ data class MiraSettings(
     val defaultFilterId: String = "natural_pure",
     val defaultFilterIntensity: Float = 0.85f,
     val aspectRatio: AspectRatioOption = AspectRatioOption.RATIO_4_3,
-    val jpegQuality: Int = 92,
+    val jpegQuality: Int = 100,
     val imageFormat: ImageFormatOption = ImageFormatOption.JPEG,
     val videoQualityLabel: String = "FHD",
     val timerSeconds: Int = 0,
@@ -88,9 +89,18 @@ data class MiraSettings(
     // Gallery & Editor
     val galleryLayout: GalleryLayoutMode = GalleryLayoutMode.GRID,
     val galleryColumns: Int = 3,
+    val galleryDefaultSort: String = "NEWEST",
+    val galleryAutoPlayVideos: Boolean = true,
     val editorDefaultExportScale: Int = 100,
+    // Document Scanner & PDF (100% Offline)
+    val docAutoCapture: Boolean = false,
+    val docPageDetection: Boolean = true,
+    val docDefaultFilter: String = "MAGIC_COLOR",
+    val docPdfPageSize: String = "A4",
+    val docSaveFolder: String = "Documents/MIRA",
     // MIRA Smart AI (100% On-Device Offline)
     val aiMasterMode: AIStrengthMode = AIStrengthMode.NATURAL,
+    val aiPerformanceMode: AIPerformanceMode = AIPerformanceMode.AUTO,
     val aiAutoLighting: Boolean = true,
     val aiSceneRecognition: Boolean = true,
     val aiFaceEnhancement: Boolean = true,
@@ -160,8 +170,16 @@ class SettingsRepository(private val context: Context) {
 
         val GALLERY_LAYOUT = stringPreferencesKey("gallery_layout")
         val GALLERY_COLUMNS = intPreferencesKey("gallery_columns")
+        val GALLERY_DEFAULT_SORT = stringPreferencesKey("gallery_default_sort")
+        val GALLERY_AUTO_PLAY_VIDEOS = booleanPreferencesKey("gallery_auto_play_videos")
         val EDITOR_EXPORT_SCALE = intPreferencesKey("editor_export_scale")
+        val DOC_AUTO_CAPTURE = booleanPreferencesKey("doc_auto_capture")
+        val DOC_PAGE_DETECTION = booleanPreferencesKey("doc_page_detection")
+        val DOC_DEFAULT_FILTER = stringPreferencesKey("doc_default_filter")
+        val DOC_PDF_PAGE_SIZE = stringPreferencesKey("doc_pdf_page_size")
+        val DOC_SAVE_FOLDER = stringPreferencesKey("doc_save_folder")
         val AI_MASTER_MODE = stringPreferencesKey("ai_master_mode")
+        val AI_PERFORMANCE_MODE = stringPreferencesKey("ai_performance_mode")
         val AI_AUTO_LIGHTING = booleanPreferencesKey("ai_auto_lighting")
         val AI_SCENE_RECOGNITION = booleanPreferencesKey("ai_scene_recognition")
         val AI_FACE_ENHANCEMENT = booleanPreferencesKey("ai_face_enhancement")
@@ -212,8 +230,16 @@ class SettingsRepository(private val context: Context) {
             p[Keys.HOLD_BURST] = updated.enableHoldBurst
             p[Keys.GALLERY_LAYOUT] = updated.galleryLayout.name
             p[Keys.GALLERY_COLUMNS] = updated.galleryColumns
+            p[Keys.GALLERY_DEFAULT_SORT] = updated.galleryDefaultSort
+            p[Keys.GALLERY_AUTO_PLAY_VIDEOS] = updated.galleryAutoPlayVideos
             p[Keys.EDITOR_EXPORT_SCALE] = updated.editorDefaultExportScale
+            p[Keys.DOC_AUTO_CAPTURE] = updated.docAutoCapture
+            p[Keys.DOC_PAGE_DETECTION] = updated.docPageDetection
+            p[Keys.DOC_DEFAULT_FILTER] = updated.docDefaultFilter
+            p[Keys.DOC_PDF_PAGE_SIZE] = updated.docPdfPageSize
+            p[Keys.DOC_SAVE_FOLDER] = updated.docSaveFolder
             p[Keys.AI_MASTER_MODE] = updated.aiMasterMode.name
+            p[Keys.AI_PERFORMANCE_MODE] = updated.aiPerformanceMode.name
             p[Keys.AI_AUTO_LIGHTING] = updated.aiAutoLighting
             p[Keys.AI_SCENE_RECOGNITION] = updated.aiSceneRecognition
             p[Keys.AI_FACE_ENHANCEMENT] = updated.aiFaceEnhancement
@@ -242,7 +268,7 @@ class SettingsRepository(private val context: Context) {
         defaultFilterId = p[Keys.DEFAULT_FILTER_ID] ?: "natural_pure",
         defaultFilterIntensity = p[Keys.DEFAULT_FILTER_INTENSITY] ?: 0.85f,
         aspectRatio = enumOrDefault(p[Keys.ASPECT_RATIO], AspectRatioOption.RATIO_4_3),
-        jpegQuality = (p[Keys.JPEG_QUALITY] ?: 92).coerceIn(50, 100),
+        jpegQuality = (p[Keys.JPEG_QUALITY] ?: 100).coerceIn(50, 100),
         imageFormat = enumOrDefault(p[Keys.IMAGE_FORMAT], ImageFormatOption.JPEG),
         videoQualityLabel = p[Keys.VIDEO_QUALITY] ?: "FHD",
         timerSeconds = p[Keys.TIMER_SECONDS] ?: 0,
@@ -269,8 +295,16 @@ class SettingsRepository(private val context: Context) {
         enableHoldBurst = p[Keys.HOLD_BURST] ?: true,
         galleryLayout = enumOrDefault(p[Keys.GALLERY_LAYOUT], GalleryLayoutMode.GRID),
         galleryColumns = (p[Keys.GALLERY_COLUMNS] ?: 3).coerceIn(2, 5),
+        galleryDefaultSort = p[Keys.GALLERY_DEFAULT_SORT] ?: "NEWEST",
+        galleryAutoPlayVideos = p[Keys.GALLERY_AUTO_PLAY_VIDEOS] ?: true,
         editorDefaultExportScale = (p[Keys.EDITOR_EXPORT_SCALE] ?: 100).coerceIn(25, 100),
+        docAutoCapture = p[Keys.DOC_AUTO_CAPTURE] ?: false,
+        docPageDetection = p[Keys.DOC_PAGE_DETECTION] ?: true,
+        docDefaultFilter = p[Keys.DOC_DEFAULT_FILTER] ?: "MAGIC_COLOR",
+        docPdfPageSize = p[Keys.DOC_PDF_PAGE_SIZE] ?: "A4",
+        docSaveFolder = p[Keys.DOC_SAVE_FOLDER] ?: "Documents/MIRA",
         aiMasterMode = enumOrDefault(p[Keys.AI_MASTER_MODE], AIStrengthMode.NATURAL),
+        aiPerformanceMode = enumOrDefault(p[Keys.AI_PERFORMANCE_MODE], AIPerformanceMode.AUTO),
         aiAutoLighting = p[Keys.AI_AUTO_LIGHTING] ?: true,
         aiSceneRecognition = p[Keys.AI_SCENE_RECOGNITION] ?: true,
         aiFaceEnhancement = p[Keys.AI_FACE_ENHANCEMENT] ?: true,

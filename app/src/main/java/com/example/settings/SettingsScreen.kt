@@ -43,21 +43,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.ai.AIPerformanceMode
 import com.example.ai.AIProcessingQuality
+import com.example.ai.AIScheduler
 import com.example.ai.AIStrengthMode
 import com.example.ai.BlurPreset
+import com.example.ai.HardwareCapabilityInspector
+import com.example.ai.ThermalAndMemoryMonitor
 import com.example.core.AspectRatioOption
+import com.example.core.CrashDiagnostics
 import com.example.core.GalleryLayoutMode
 import com.example.core.GridOverlayType
 import com.example.core.ImageFormatOption
 import com.example.core.LocationHelper
 import com.example.core.PermissionsHelper
 import com.example.core.VolumeKeyAction
+import com.example.documents.DocFilter
+import com.example.documents.PdfPageSize
 import com.example.filters.MiraFilterCatalog
 import com.example.ui.theme.MiraAmber
 import com.example.ui.theme.MiraAmberBright
@@ -70,6 +76,7 @@ import com.example.ui.theme.MiraOpticalSlider
 import com.example.ui.theme.MiraTextMuted
 import com.example.ui.theme.MiraTextPrimary
 import com.example.ui.theme.MiraTextSecondary
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
@@ -79,7 +86,13 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val health by ThermalAndMemoryMonitor.snapshot.collectAsStateWithLifecycle()
+    val metrics by AIScheduler.metrics.collectAsStateWithLifecycle()
     var permissionRefreshTick by remember { mutableIntStateOf(0) }
+
+    val hw = remember(context) { HardwareCapabilityInspector.inspect(context) }
+    val exitReasons = remember(context) { CrashDiagnostics.recentExitReasons(context, maxResults = 3) }
+    val recentEvents = remember { CrashDiagnostics.recentEvents().take(4) }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -123,48 +136,53 @@ fun SettingsScreen(
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            // 1. Camera
             item {
-                SettingsSection("CAMERA & CAPTURE") {
+                SettingsSection("1. CAMERA") {
                     CycleSettingRow("Aspect Ratio", settings.aspectRatio.label) {
                         val all = AspectRatioOption.entries
-                        val next = all[(all.indexOf(settings.aspectRatio) + 1) % all.size]
-                        viewModel.update { it.copy(aspectRatio = next) }
-                    }
-                    Divider()
-                    CycleSettingRow("Image Format", settings.imageFormat.label) {
-                        val all = ImageFormatOption.entries
-                        val next = all[(all.indexOf(settings.imageFormat) + 1) % all.size]
-                        viewModel.update { it.copy(imageFormat = next) }
+                        viewModel.update { it.copy(aspectRatio = all[(all.indexOf(settings.aspectRatio) + 1) % all.size]) }
                     }
                     Divider()
                     CycleSettingRow("Default Timer", if (settings.timerSeconds == 0) "Off" else "${settings.timerSeconds}s") {
                         val opts = listOf(0, 3, 5, 10)
-                        val next = opts[(opts.indexOf(settings.timerSeconds) + 1) % opts.size]
-                        viewModel.update { it.copy(timerSeconds = next) }
-                    }
-                    Divider()
-                    SliderSettingRow("JPEG Quality", "${settings.jpegQuality}%", settings.jpegQuality.toFloat(), 60f..100f) { v ->
-                        viewModel.update { it.copy(jpegQuality = v.roundToInt()) }
-                    }
-                    Divider()
-                    ToggleSettingRow("High Quality Capture", "Prioritize detail over shot latency", settings.highQualityCapture) { v ->
-                        viewModel.update { it.copy(highQualityCapture = v) }
+                        viewModel.update { it.copy(timerSeconds = opts[(opts.indexOf(settings.timerSeconds) + 1) % opts.size]) }
                     }
                     Divider()
                     ToggleSettingRow("Mirror Front Camera", "Save selfies matching the preview", settings.mirrorFrontCamera) { v ->
                         viewModel.update { it.copy(mirrorFrontCamera = v) }
                     }
                     Divider()
-                    InfoSettingRow("Save Location", settings.saveLocationFolder)
+                    InfoSettingRow("Save Folder", settings.saveLocationFolder)
                 }
             }
 
+            // 2. Capture & Photo Quality
             item {
-                SettingsSection("OVERLAYS & PRO TOOLS") {
+                SettingsSection("2. CAPTURE & PHOTO QUALITY") {
+                    CycleSettingRow("Image Format", settings.imageFormat.label) {
+                        val all = ImageFormatOption.entries
+                        viewModel.update { it.copy(imageFormat = all[(all.indexOf(settings.imageFormat) + 1) % all.size]) }
+                    }
+                    Divider()
+                    SliderSettingRow("JPEG Quality", "${settings.jpegQuality}%", settings.jpegQuality.toFloat(), 60f..100f) { v ->
+                        viewModel.update { it.copy(jpegQuality = v.roundToInt()) }
+                    }
+                    Divider()
+                    ToggleSettingRow("High Quality Capture", "Highest sensor resolution & detail", settings.highQualityCapture) { v ->
+                        viewModel.update { it.copy(highQualityCapture = v) }
+                    }
+                    Divider()
+                    InfoSettingRow("Untouched Original Path", "Bypass JPEG recompression")
+                }
+            }
+
+            // 3. Overlays & Pro Tools
+            item {
+                SettingsSection("3. OVERLAYS & PRO TOOLS") {
                     CycleSettingRow("Composition Grid", settings.gridOverlay.label) {
                         val all = GridOverlayType.entries
-                        val next = all[(all.indexOf(settings.gridOverlay) + 1) % all.size]
-                        viewModel.update { it.copy(gridOverlay = next) }
+                        viewModel.update { it.copy(gridOverlay = all[(all.indexOf(settings.gridOverlay) + 1) % all.size]) }
                     }
                     Divider()
                     ToggleSettingRow("Face Tracking", "On-device real-time yellow face outline", settings.faceTrackingEnabled) { v ->
@@ -175,7 +193,7 @@ fun SettingsScreen(
                         viewModel.update { it.copy(facePriorityFocus = v) }
                     }
                     Divider()
-                    ToggleSettingRow("Live Histogram", "Real-time RGB & luminance distribution", settings.showHistogram) { v ->
+                    ToggleSettingRow("Live Histogram", "Real-time RGB • Y distribution", settings.showHistogram) { v ->
                         viewModel.update { it.copy(showHistogram = v) }
                     }
                     Divider()
@@ -197,15 +215,15 @@ fun SettingsScreen(
                 }
             }
 
+            // 4. Smart AI (On-Device)
             item {
-                SettingsSection("MIRA SMART AI (ON-DEVICE)") {
+                SettingsSection("4. SMART AI (ON-DEVICE)") {
                     CycleSettingRow("AI Processing Mode", settings.aiMasterMode.label) {
                         val all = AIStrengthMode.entries
-                        val next = all[(all.indexOf(settings.aiMasterMode) + 1) % all.size]
-                        viewModel.update { it.copy(aiMasterMode = next) }
+                        viewModel.update { it.copy(aiMasterMode = all[(all.indexOf(settings.aiMasterMode) + 1) % all.size]) }
                     }
                     Divider()
-                    ToggleSettingRow("Scene Recognition", "Hybrid ML + colour/lighting scene detection", settings.aiSceneRecognition) { v ->
+                    ToggleSettingRow("Scene Recognition", "Hybrid ML + photometric scene classification", settings.aiSceneRecognition) { v ->
                         viewModel.update { it.copy(aiSceneRecognition = v) }
                     }
                     Divider()
@@ -213,7 +231,7 @@ fun SettingsScreen(
                         viewModel.update { it.copy(aiAutoLighting = v) }
                     }
                     Divider()
-                    ToggleSettingRow("Face-Aware Enhancement", "Natural portrait lighting & gentle tone evening", settings.aiFaceEnhancement) { v ->
+                    ToggleSettingRow("Face-Aware Enhancement", "Natural portrait lighting & tone evening", settings.aiFaceEnhancement) { v ->
                         viewModel.update { it.copy(aiFaceEnhancement = v) }
                     }
                     Divider()
@@ -227,50 +245,104 @@ fun SettingsScreen(
                     Divider()
                     CycleSettingRow("Blur Preset", settings.aiBlurPreset.label) {
                         val all = BlurPreset.entries
-                        val next = all[(all.indexOf(settings.aiBlurPreset) + 1) % all.size]
-                        viewModel.update { it.copy(aiBlurPreset = next) }
+                        viewModel.update { it.copy(aiBlurPreset = all[(all.indexOf(settings.aiBlurPreset) + 1) % all.size]) }
                     }
                     Divider()
                     ToggleSettingRow("Nature Enhancement", "Balanced foliage, sky depth & haze control", settings.aiNatureEnhancement) { v ->
                         viewModel.update { it.copy(aiNatureEnhancement = v) }
                     }
                     Divider()
-                    ToggleSettingRow("Architecture Enhancement", "Realistic material tones & crisp detail", settings.aiArchitectureEnhancement) { v ->
+                    ToggleSettingRow("Architecture Enhancement", "Realistic tones & crisp detail", settings.aiArchitectureEnhancement) { v ->
                         viewModel.update { it.copy(aiArchitectureEnhancement = v) }
                     }
                     Divider()
                     ToggleSettingRow("Low-Light Enhancement", "Shadow recovery & chroma noise reduction", settings.aiLowLightEnhancement) { v ->
                         viewModel.update { it.copy(aiLowLightEnhancement = v) }
                     }
-                    Divider()
-                    CycleSettingRow("AI Processing Quality", settings.aiProcessingQuality.label) {
-                        val all = AIProcessingQuality.entries
-                        val next = all[(all.indexOf(settings.aiProcessingQuality) + 1) % all.size]
-                        viewModel.update { it.copy(aiProcessingQuality = next) }
-                    }
-                    Divider()
-                    ToggleSettingRow("Battery-Saving AI Mode", "Limits working resolution for faster captures", settings.aiBatterySaving) { v ->
-                        viewModel.update { it.copy(aiBatterySaving = v) }
-                    }
-                    Divider()
-                    InfoSettingRow("Face Detection 16.1.7", "Bundled Offline")
-                    Divider()
-                    InfoSettingRow("Selfie Segmentation 16.0", "Bundled Offline")
-                    Divider()
-                    InfoSettingRow("Image Labeling 17.0.9", "Bundled Offline")
-                    Divider()
-                    InfoSettingRow("Object Detection 17.0.2", "Bundled Offline")
                 }
             }
 
+            // 5. Hardware, Thermal & Performance
             item {
-                SettingsSection("FILTERS") {
+                SettingsSection("5. HARDWARE, THERMAL & PERFORMANCE") {
+                    CycleSettingRow("Performance Mode", settings.aiPerformanceMode.label) {
+                        val all = AIPerformanceMode.entries
+                        val next = all[(all.indexOf(settings.aiPerformanceMode) + 1) % all.size]
+                        ThermalAndMemoryMonitor.setUserPerformanceMode(next)
+                        viewModel.update { it.copy(aiPerformanceMode = next) }
+                    }
+                    Divider()
+                    CycleSettingRow("AI Inference Quality", settings.aiProcessingQuality.label) {
+                        val all = AIProcessingQuality.entries
+                        viewModel.update { it.copy(aiProcessingQuality = all[(all.indexOf(settings.aiProcessingQuality) + 1) % all.size]) }
+                    }
+                    Divider()
+                    ToggleSettingRow("Battery-Saving AI Mode", "Uses compact inference for cooler captures", settings.aiBatterySaving) { v ->
+                        viewModel.update { it.copy(aiBatterySaving = v) }
+                    }
+                    Divider()
+                    InfoSettingRow("Active Adaptive Profile", health.activeProfile.label)
+                    Divider()
+                    InfoSettingRow("Thermal Status", health.thermalState.label)
+                    Divider()
+                    InfoSettingRow(
+                        "Thermal Headroom (API 30+)",
+                        if (health.thermalHeadroom.isNaN()) "Unavailable" else String.format(Locale.US, "%.2f (1.0=limit)", health.thermalHeadroom),
+                    )
+                    Divider()
+                    InfoSettingRow("Battery Saver", if (health.isBatterySaver) "Active" else "Off")
+                    Divider()
+                    InfoSettingRow("CPU / ABI", "${hw.cpuCores} cores • ${hw.abi}")
+                    Divider()
+                    InfoSettingRow("RAM / Heap Budget", "${hw.totalRamMb} MB • ${hw.heapBudgetMb} MB class")
+                    Divider()
+                    InfoSettingRow("Live Java Heap", "${HardwareCapabilityInspector.usedHeapMb()} / ${HardwareCapabilityInspector.maxHeapMb()} MB")
+                    Divider()
+                    InfoSettingRow("Graphics", "${hw.glesVersionLabel} • Vulkan: ${if (hw.supportsVulkan) "Yes" else "No"}")
+                    Divider()
+                    InfoSettingRow("Active Backend", hw.activeBackendLabel)
+                }
+            }
+
+            // 6. Document Scanner & PDF
+            item {
+                SettingsSection("6. DOCUMENT SCANNER & PDF") {
+                    ToggleSettingRow("Page Edge Detection", "Highlight detected paper borders live", settings.docPageDetection) { v ->
+                        viewModel.update { it.copy(docPageDetection = v) }
+                    }
+                    Divider()
+                    ToggleSettingRow("Auto-Capture Steady Page", "Capture automatically once corners stabilize", settings.docAutoCapture) { v ->
+                        viewModel.update { it.copy(docAutoCapture = v) }
+                    }
+                    Divider()
+                    CycleSettingRow("Default Scan Filter", DocFilter.fromId(settings.docDefaultFilter).label) {
+                        val all = DocFilter.entries
+                        val curr = DocFilter.fromId(settings.docDefaultFilter)
+                        val next = all[(all.indexOf(curr) + 1) % all.size]
+                        viewModel.update { it.copy(docDefaultFilter = next.id) }
+                    }
+                    Divider()
+                    CycleSettingRow("PDF Page Size", PdfPageSize.fromId(settings.docPdfPageSize).label) {
+                        val all = PdfPageSize.entries
+                        val curr = PdfPageSize.fromId(settings.docPdfPageSize)
+                        val next = all[(all.indexOf(curr) + 1) % all.size]
+                        viewModel.update { it.copy(docPdfPageSize = next.id) }
+                    }
+                    Divider()
+                    InfoSettingRow("Save Folder", settings.docSaveFolder)
+                    Divider()
+                    InfoSettingRow("Offline OCR Script", "Latin only (Bengali not bundled)")
+                }
+            }
+
+            // 7. Filters
+            item {
+                SettingsSection("7. FILTERS") {
                     val active = MiraFilterCatalog.byId(settings.defaultFilterId)
                     CycleSettingRow("Default Filter", active.name) {
                         val list = MiraFilterCatalog.presets
                         val idx = list.indexOfFirst { it.id == settings.defaultFilterId }.coerceAtLeast(0)
-                        val next = list[(idx + 1) % list.size]
-                        viewModel.update { it.copy(defaultFilterId = next.id) }
+                        viewModel.update { it.copy(defaultFilterId = list[(idx + 1) % list.size].id) }
                     }
                     Divider()
                     SliderSettingRow(
@@ -284,8 +356,9 @@ fun SettingsScreen(
                 }
             }
 
+            // 8. Gallery & Editor
             item {
-                SettingsSection("GALLERY & EDITOR") {
+                SettingsSection("8. GALLERY & EDITOR") {
                     CycleSettingRow("Gallery Layout", settings.galleryLayout.label) {
                         val next = if (settings.galleryLayout == GalleryLayoutMode.GRID) GalleryLayoutMode.MASONRY else GalleryLayoutMode.GRID
                         viewModel.update { it.copy(galleryLayout = next) }
@@ -295,18 +368,22 @@ fun SettingsScreen(
                         viewModel.update { it.copy(galleryColumns = v.roundToInt()) }
                     }
                     Divider()
-                    SliderSettingRow("Default Export Scale", "${settings.editorDefaultExportScale}%", settings.editorDefaultExportScale.toFloat(), 25f..100f) { v ->
+                    ToggleSettingRow("Auto-Play Videos", "Play videos when opened in full-screen viewer", settings.galleryAutoPlayVideos) { v ->
+                        viewModel.update { it.copy(galleryAutoPlayVideos = v) }
+                    }
+                    Divider()
+                    SliderSettingRow("Editor Export Scale", "${settings.editorDefaultExportScale}%", settings.editorDefaultExportScale.toFloat(), 25f..100f) { v ->
                         viewModel.update { it.copy(editorDefaultExportScale = v.roundToInt()) }
                     }
                 }
             }
 
+            // 9. Gestures & Feedback
             item {
-                SettingsSection("GESTURES & FEEDBACK") {
+                SettingsSection("9. GESTURES & FEEDBACK") {
                     CycleSettingRow("Volume Key Action", settings.volumeKeyAction.label) {
                         val all = VolumeKeyAction.entries
-                        val next = all[(all.indexOf(settings.volumeKeyAction) + 1) % all.size]
-                        viewModel.update { it.copy(volumeKeyAction = next) }
+                        viewModel.update { it.copy(volumeKeyAction = all[(all.indexOf(settings.volumeKeyAction) + 1) % all.size]) }
                     }
                     Divider()
                     ToggleSettingRow("Advanced Gestures", "AE/AF long-press lock & vertical zoom", settings.enableAdvancedGestures) { v ->
@@ -335,8 +412,9 @@ fun SettingsScreen(
                 }
             }
 
+            // 10. Privacy & Metadata
             item {
-                SettingsSection("PRIVACY & METADATA") {
+                SettingsSection("10. PRIVACY & METADATA") {
                     ToggleSettingRow(
                         title = "Save Photo Location",
                         subtitle = "Foreground-only GPS stored strictly inside local EXIF tags. Never uploaded.",
@@ -366,7 +444,39 @@ fun SettingsScreen(
                 }
             }
 
+            // 11. Diagnostics, Models & About
             item {
+                SettingsSection("11. DIAGNOSTICS, MODELS & ABOUT") {
+                    InfoSettingRow("Scheduler Completed", "${metrics.completedJobs} (${metrics.failedJobs} err)")
+                    Divider()
+                    InfoSettingRow("Last Task / Peak", "${metrics.lastDurationMs} ms / ${metrics.peakDurationMs} ms")
+                    Divider()
+                    InfoSettingRow("Last Trim Memory", health.lastTrimLabel)
+                    Divider()
+                    InfoSettingRow("Face Detection 16.1.7", "Bundled Offline")
+                    Divider()
+                    InfoSettingRow("Selfie Segmentation 16.0", "Bundled Offline")
+                    Divider()
+                    InfoSettingRow("Image Labeling 17.0.9", "Bundled Offline")
+                    Divider()
+                    InfoSettingRow("Object Detection 17.0.2", "Bundled Offline")
+                    Divider()
+                    InfoSettingRow("Text Recognition 16.0.1", "Bundled Offline (Latin)")
+                    if (exitReasons.isNotEmpty()) {
+                        Divider()
+                        InfoSettingRow("Last OS Exit Reason", exitReasons.first().reasonLabel)
+                    }
+                    if (recentEvents.isNotEmpty()) {
+                        Divider()
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            Text("Recent Local Events", style = MaterialTheme.typography.labelSmall, color = MiraAmberBright)
+                            recentEvents.forEach { ev ->
+                                Text(ev.formatted(), style = MaterialTheme.typography.bodySmall, color = MiraTextMuted)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -386,7 +496,7 @@ fun SettingsScreen(
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text("MIRA Camera", style = MaterialTheme.typography.titleMedium, color = MiraTextPrimary)
-                        Text("Version 1.2.0 • On-Device AI & Optical Engine", style = MaterialTheme.typography.bodySmall, color = MiraTextSecondary)
+                        Text("Version 1.3.0 • Adaptive AI, Scanner & Optical Engine", style = MaterialTheme.typography.bodySmall, color = MiraTextSecondary)
                         Text("No account • Zero tracking • Zero cloud uploads", style = MaterialTheme.typography.labelSmall, color = MiraAmberBright)
                     }
                 }

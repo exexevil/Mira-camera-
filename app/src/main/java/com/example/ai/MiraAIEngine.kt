@@ -2,6 +2,7 @@ package com.example.ai
 
 import android.graphics.Bitmap
 import android.os.SystemClock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.max
@@ -103,6 +104,8 @@ class MiraAIEngine {
                 blurSkipReason = seg.skipReason,
                 inferenceMs = (SystemClock.elapsedRealtime() - startMs).coerceAtLeast(0L),
             )
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (_: Throwable) {
             AIAnalysisResult(
                 sceneType = SceneType.GENERAL,
@@ -122,6 +125,8 @@ class MiraAIEngine {
     suspend fun enhanceForCapture(
         source: Bitmap,
         settings: AIProcessingSettings,
+        safeTransientBudgetBytes: Long = 24L * 1024L * 1024L,
+        forceStripFallback: Boolean = false,
     ): Pair<Bitmap, AIEnhancementOutput> = withContext(Dispatchers.Default) {
         val startMs = SystemClock.elapsedRealtime()
         if (settings.masterMode == AIStrengthMode.OFF) {
@@ -145,23 +150,89 @@ class MiraAIEngine {
 
         val scale = settings.masterMode.scale
         val overrides = buildAutomaticOverrides(analysis, settings, scale)
-        val working = applyOverridesSync(source, analysis, overrides, effQuality.maxWorkingDimension)
+        val canHoldFullFrame = !forceStripFallback && HardwareCapabilityInspector.canAllocateBuffer(
+            width = source.width,
+            height = source.height,
+            bytesPerPixel = 4,
+            copies = 2,
+            safeBudgetBytes = safeTransientBudgetBytes,
+        )
+        val working = if (canHoldFullFrame) {
+            applyOverridesSync(source, analysis, overrides, maxDimension = max(source.width, source.height))
+        } else {
+            applyFullResStripsSync(source, analysis, overrides)
+        }
         val elapsed = (SystemClock.elapsedRealtime() - startMs).coerceAtLeast(0L)
+        AIScheduler.recordDirectDuration(
+            taskName = if (canHoldFullFrame) "AI Full-Res Frame" else "AI Full-Res Strips",
+            durationMs = elapsed,
+        )
 
         val blurApplied = overrides.blurPreset != BlurPreset.OFF &&
             overrides.blurIntensity > 0.03f &&
             analysis.hasUsableMask &&
             analysis.blurRecommended
 
+        val modeSuffix = if (canHoldFullFrame) "" else " • Strip"
         val output = AIEnhancementOutput(
             appliedScene = if (settings.sceneRecognition) analysis.sceneType else SceneType.GENERAL,
-            summary = buildSummaryLabel(analysis, blurApplied, settings.blemishCleanup && analysis.hasFaces),
+            summary = buildSummaryLabel(analysis, blurApplied, settings.blemishCleanup && analysis.hasFaces) + modeSuffix,
             usedMaskMethod = analysis.maskMethod,
             blurApplied = blurApplied,
             blemishFacesCleaned = if (settings.blemishCleanup) analysis.faces.size else 0,
             elapsedMs = elapsed,
         )
         working to output
+    }
+
+    /**
+     * Memory-bounded full-resolution strip processor that preserves exact original [source]
+     * width × height even on 2–3 GB RAM devices by processing horizontal bands sequentially.
+     */
+    fun applyFullResStripsSync(
+        source: Bitmap,
+        analysis: AIAnalysisResult,
+        overrides: AIEditorOverrides,
+        stripHeight: Int = 256,
+    ): Bitmap {
+        val w = source.width
+        val h = source.height
+        val safeStrip = stripHeight.coerceIn(32, h.coerceAtLeast(32))
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val autoLightAmt = max(overrides.autoLight, overrides.autoEnhance * 0.72f)
+        val sceneScale = overrides.autoEnhance
+        val natureAmt = max(overrides.natureEnhance, if (analysis.sceneType == SceneType.NATURE_LANDSCAPE) sceneScale * 0.9f else 0f)
+        val archAmt = max(overrides.architectureEnhance, if (analysis.sceneType == SceneType.ARCHITECTURE) sceneScale * 0.9f else 0f)
+        val lowLightAmt = max(overrides.lowLightRecovery, if (analysis.sceneType == SceneType.NIGHT_LOW_LIGHT) sceneScale * 0.9f else 0f)
+        val foodOrObjAmt = max(
+            overrides.petEnhance,
+            if (analysis.sceneType in setOf(SceneType.FOOD, SceneType.PRODUCT_OBJECT, SceneType.INDOOR, SceneType.PET_ANIMAL)) sceneScale * 0.85f else 0f,
+        )
+        val tonePlans = buildList {
+            if (autoLightAmt > 0.02f) add(SceneEnhancementEngines.buildAutoLightPlan(analysis.lighting, autoLightAmt))
+            if (natureAmt > 0.02f) add(SceneEnhancementEngines.buildNaturePlan(analysis.lighting, natureAmt))
+            if (archAmt > 0.02f) add(SceneEnhancementEngines.buildArchitecturePlan(analysis.lighting, archAmt))
+            if (lowLightAmt > 0.02f) add(SceneEnhancementEngines.buildLowLightPlan(analysis.lighting, lowLightAmt))
+            if (foodOrObjAmt > 0.02f) {
+                val targetScene = if (overrides.petEnhance > 0.02f) SceneType.PRODUCT_OBJECT else analysis.sceneType
+                add(SceneEnhancementEngines.buildFoodOrProductPlan(targetScene, analysis.lighting, foodOrObjAmt))
+            }
+        }
+
+        val stripBuffer = IntArray(w * safeStrip)
+        var y = 0
+        while (y < h) {
+            val rows = min(safeStrip, h - y)
+            source.getPixels(stripBuffer, 0, w, 0, y, w, rows)
+            if (overrides.hasAnyActive) {
+                for (plan in tonePlans) {
+                    SceneEnhancementEngines.applyTonePlan(stripBuffer, w, rows, plan)
+                }
+            }
+            out.setPixels(stripBuffer, 0, w, 0, y, w, rows)
+            y += rows
+        }
+        return out
     }
 
     /**

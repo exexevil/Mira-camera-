@@ -67,6 +67,7 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Settings
@@ -139,6 +140,7 @@ fun CameraScreen(
     viewModel: CameraViewModel,
     onOpenGallery: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenScanner: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -426,6 +428,13 @@ fun CameraScreen(
                     viewModel.toggleQuickSettings()
                     MiraHaptics.tick(context, state.settings.enableHaptics)
                 },
+            )
+
+            MiraGlassIconButton(
+                icon = Icons.Outlined.DocumentScanner,
+                contentDescription = "Open document scanner",
+                tag = "scanner_shortcut_button",
+                onClick = onOpenScanner,
             )
 
             MiraGlassIconButton(

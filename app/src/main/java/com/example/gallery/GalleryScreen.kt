@@ -115,6 +115,7 @@ fun GalleryScreen(
     viewModel: GalleryViewModel,
     onBack: () -> Unit,
     onOpenViewer: (Int) -> Unit,
+    onOpenScanner: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -386,6 +387,18 @@ fun GalleryScreen(
                 }
         ) {
             when {
+                state.activeTab == GalleryTab.DOCUMENTS -> {
+                    DocumentsGallerySection(
+                        documents = state.documents,
+                        searchQuery = state.searchQuery,
+                        onOpenScanner = onOpenScanner,
+                        onImportPdfs = viewModel::importPdfDocuments,
+                        onRename = viewModel::renameDocument,
+                        onToggleFavourite = viewModel::toggleDocumentFavourite,
+                        onDelete = viewModel::deleteDocument,
+                        onMerge = viewModel::mergeDocuments,
+                    )
+                }
                 state.isLoading -> {
                     CircularProgressIndicator(
                         color = MiraAmber,
@@ -456,6 +469,9 @@ fun GalleryScreen(
                 }
                 else -> {
                     val flatVisible = state.visibleItems
+                    val uriToIndex = remember(flatVisible) {
+                        flatVisible.withIndex().associate { (i, item) -> item.uri.toString() to i }
+                    }
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(state.columns),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
@@ -476,7 +492,7 @@ fun GalleryScreen(
                                 )
                             }
                             items(group.items, key = { it.uri.toString() }) { media ->
-                                val index = flatVisible.indexOf(media).coerceAtLeast(0)
+                                val index = uriToIndex[media.uri.toString()] ?: 0
                                 val isSelected = state.selectedUris.contains(media.uri.toString())
                                 val isFav = state.favouriteUris.contains(media.uri.toString())
                                 val ratio = if (state.layoutMode == GalleryLayoutMode.MASONRY) {

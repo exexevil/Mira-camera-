@@ -4,17 +4,24 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ai.AIPriority
+import com.example.ai.AIScheduler
 import com.example.core.GalleryLayoutMode
 import com.example.core.SettingsRepository
+import com.example.data.DocumentEntity
 import com.example.data.FavouriteMediaEntity
 import com.example.data.MediaItem
 import com.example.data.MediaRepository
 import com.example.data.MiraDatabase
+import com.example.documents.DocumentProcessor
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -24,6 +31,7 @@ enum class GalleryTab(val label: String) {
     ALL("All"),
     PHOTOS("Photos"),
     VIDEOS("Videos"),
+    DOCUMENTS("Documents"),
     ALBUMS("Albums"),
     FAVOURITES("Favourites"),
     RECENT("Recent"),
@@ -46,6 +54,7 @@ data class GalleryUiState(
     val isLoading: Boolean = true,
     val allItems: List<MediaItem> = emptyList(),
     val importedItems: List<MediaItem> = emptyList(),
+    val documents: List<DocumentEntity> = emptyList(),
     val favouriteUris: Set<String> = emptySet(),
     val editedUris: Set<String> = emptySet(),
     val activeTab: GalleryTab = GalleryTab.ALL,
@@ -54,6 +63,7 @@ data class GalleryUiState(
     val sortOrder: GallerySortOrder = GallerySortOrder.NEWEST,
     val layoutMode: GalleryLayoutMode = GalleryLayoutMode.GRID,
     val columns: Int = 3,
+    val autoPlayVideos: Boolean = true,
     val selectedUris: Set<String> = emptySet(),
     val isSelectionMode: Boolean = false,
     val statusMessage: String? = null,
@@ -83,6 +93,7 @@ data class GalleryUiState(
                     combinedItems.filter { it.dateAddedSec >= weekAgo }
                 }
                 GalleryTab.EDITED -> combinedItems.filter { editedUris.contains(it.uri.toString()) }
+                GalleryTab.DOCUMENTS -> emptyList()
             }
 
             if (searchQuery.isNotBlank()) {
@@ -126,8 +137,19 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         viewModelScope.launch {
+            dao.observeDocuments().collect { docs ->
+                _uiState.update { it.copy(documents = docs) }
+            }
+        }
+        viewModelScope.launch {
             settingsRepo.settingsFlow.collect { s ->
-                _uiState.update { it.copy(layoutMode = s.galleryLayout, columns = s.galleryColumns) }
+                _uiState.update {
+                    it.copy(
+                        layoutMode = s.galleryLayout,
+                        columns = s.galleryColumns,
+                        autoPlayVideos = s.galleryAutoPlayVideos,
+                    )
+                }
             }
         }
     }
@@ -256,6 +278,96 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
             refresh()
+        }
+    }
+
+    fun importPdfDocuments(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            var count = 0
+            try {
+                for (uri in uris) {
+                    runCatching {
+                        getApplication<Application>().contentResolver.takePersistableUriPermission(
+                            uri,
+                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                        )
+                    }
+                    val pages = DocumentProcessor.getPdfPageCount(getApplication(), uri).coerceAtLeast(1)
+                    val title = uri.lastPathSegment?.substringAfterLast('/')?.removeSuffix(".pdf")
+                        ?.ifBlank { "Imported PDF" } ?: "Imported PDF"
+                    dao.upsertDocument(
+                        DocumentEntity(
+                            id = UUID.randomUUID().toString(),
+                            title = title,
+                            fileUri = uri.toString(),
+                            pageCount = pages,
+                        )
+                    )
+                    count++
+                }
+                _uiState.update { it.copy(statusMessage = "Imported $count PDF(s)") }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                _uiState.update { it.copy(statusMessage = "Could not import selected PDF") }
+            }
+        }
+    }
+
+    fun renameDocument(id: String, newTitle: String) {
+        val clean = newTitle.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch { dao.renameDocument(id, clean) }
+    }
+
+    fun toggleDocumentFavourite(doc: DocumentEntity) {
+        viewModelScope.launch { dao.setDocumentFavourite(doc.id, !doc.isFavourite) }
+    }
+
+    fun deleteDocument(doc: DocumentEntity) {
+        viewModelScope.launch {
+            dao.deleteDocument(doc.id)
+            _uiState.update { it.copy(statusMessage = "Removed \"${doc.title}\" from library") }
+        }
+    }
+
+    fun mergeDocuments(docs: List<DocumentEntity>) {
+        if (docs.size < 2) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(statusMessage = "Merging ${docs.size} PDFs…") }
+            val result = try {
+                AIScheduler.runPrioritized(
+                    priority = AIPriority.P4_BACKGROUND_INDEX,
+                    taskName = "Merge PDFs",
+                    dispatcher = Dispatchers.IO,
+                ) {
+                    val uris = docs.map { Uri.parse(it.fileUri) }
+                    DocumentProcessor.mergePdfs(
+                        context = getApplication(),
+                        uris = uris,
+                        mergedTitle = "MIRA_Merged_${System.currentTimeMillis() % 100000}",
+                    )
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                null
+            }
+            if (result != null) {
+                dao.upsertDocument(
+                    DocumentEntity(
+                        id = UUID.randomUUID().toString(),
+                        title = result.fileName.removeSuffix(".pdf"),
+                        fileUri = result.uri.toString(),
+                        pageCount = result.pageCount,
+                        sizeBytes = result.sizeBytes,
+                    )
+                )
+                _uiState.update { it.copy(statusMessage = "Merged into ${result.fileName} (${result.pageCount} pg)") }
+            } else {
+                _uiState.update { it.copy(statusMessage = "Merge failed for selected PDFs") }
+            }
         }
     }
 

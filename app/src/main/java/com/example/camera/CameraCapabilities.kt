@@ -62,6 +62,10 @@ data class CameraCapabilities(
     val supportsNightExtension: Boolean = false,
     val supportsHdrExtension: Boolean = false,
     val hardwareLevelLabel: String = "STANDARD",
+    val maxStillResolutionLabel: String = "Unknown",
+    val maxStillMegapixels: Float = 0f,
+    val focalLengthsMm: List<Float> = emptyList(),
+    val physicalCameraCount: Int = 1,
 )
 
 @OptIn(ExperimentalCamera2Interop::class)
@@ -158,6 +162,20 @@ object CameraCapabilityInspector {
             extensionsManager?.isExtensionAvailable(cameraSelector, ExtensionMode.HDR) == true
         }.getOrDefault(false)
 
+        val maxStillSize = runCatching {
+            val map = chars?.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            map?.getOutputSizes(android.graphics.ImageFormat.JPEG)
+                ?.maxByOrNull { it.width.toLong() * it.height.toLong() }
+        }.getOrNull()
+        val maxStillMp = maxStillSize?.let { (it.width.toLong() * it.height.toLong()) / 1_000_000f } ?: 0f
+        val maxStillLabel = maxStillSize?.let { "${it.width}×${it.height}" } ?: "Unknown"
+        val focalLengths = chars?.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.toList().orEmpty()
+        val physicalCount = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching { chars?.physicalCameraIds?.size ?: 0 }.getOrDefault(0).coerceAtLeast(1)
+        } else {
+            1
+        }
+
         return CameraCapabilities(
             cameraId = cameraId,
             hasFlash = cameraInfo.hasFlashUnit(),
@@ -180,6 +198,10 @@ object CameraCapabilityInspector {
             supportsNightExtension = nightExt,
             supportsHdrExtension = hdrExt,
             hardwareLevelLabel = hwLevel,
+            maxStillResolutionLabel = maxStillLabel,
+            maxStillMegapixels = maxStillMp,
+            focalLengthsMm = focalLengths,
+            physicalCameraCount = physicalCount,
         )
     }
 

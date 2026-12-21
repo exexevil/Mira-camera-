@@ -4,9 +4,11 @@ import android.net.Uri
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +31,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
@@ -45,12 +48,17 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,10 +73,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.core.ExifMetadata
 import com.example.core.ImageExportHelper
+import com.example.ui.theme.MiraAmber
 import com.example.ui.theme.MiraAmberBright
 import com.example.ui.theme.MiraCardSurface
 import com.example.ui.theme.MiraGlassDark
@@ -78,7 +90,9 @@ import com.example.ui.theme.MiraObsidian
 import com.example.ui.theme.MiraRecordRed
 import com.example.ui.theme.MiraTextPrimary
 import com.example.ui.theme.MiraTextSecondary
+import kotlinx.coroutines.delay
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -109,6 +123,12 @@ fun MediaViewerScreen(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var exifData by remember { mutableStateOf(ExifMetadata()) }
     var dismissOffsetY by remember { mutableFloatStateOf(0f) }
+    var currentPageZoomed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pagerState.currentPage) {
+        currentPageZoomed = false
+        dismissOffsetY = 0f
+    }
 
     LaunchedEffect(showExifSheet, currentMedia.uri) {
         if (showExifSheet && !currentMedia.isVideo) {
@@ -116,35 +136,51 @@ fun MediaViewerScreen(
         }
     }
 
+    val bgAlpha = (1f - (dismissOffsetY / 500f)).coerceIn(0.35f, 1f)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MiraObsidian)
-            .offset { IntOffset(0, dismissOffsetY.roundToInt()) }
-            .pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onDragEnd = {
-                        if (dismissOffsetY > 220f) onBack()
-                        dismissOffsetY = 0f
-                    },
-                    onDragCancel = { dismissOffsetY = 0f },
-                    onVerticalDrag = { _, dragAmount ->
-                        if (dragAmount > 0 || dismissOffsetY > 0) {
-                            dismissOffsetY = (dismissOffsetY + dragAmount).coerceAtLeast(0f)
-                        }
-                    },
-                )
-            }
+            .background(MiraObsidian.copy(alpha = bgAlpha))
+            .offset { IntOffset(0, dismissOffsetY.roundToInt()) },
     ) {
         HorizontalPager(
             state = pagerState,
+            key = { page -> items.getOrNull(page)?.uri?.toString() ?: "page_$page" },
+            userScrollEnabled = !currentPageZoomed,
             modifier = Modifier.fillMaxSize(),
         ) { page ->
             val media = items[page]
+            val isActivePage = pagerState.currentPage == page
             if (media.isVideo) {
-                InlineVideoPlayer(uri = media.uri)
+                InlineVideoPlayer(
+                    uri = media.uri,
+                    isActivePage = isActivePage,
+                    autoPlay = state.autoPlayVideos,
+                    onPullDownOffset = { delta ->
+                        dismissOffsetY = (dismissOffsetY + delta).coerceAtLeast(0f)
+                    },
+                    onPullDownEnd = {
+                        if (dismissOffsetY > 210f) onBack()
+                        dismissOffsetY = 0f
+                    },
+                )
             } else {
-                ZoomablePhotoPage(uri = media.uri, name = media.displayName)
+                ZoomablePhotoPage(
+                    uri = media.uri,
+                    name = media.displayName,
+                    isActivePage = isActivePage,
+                    onZoomStateChanged = { zoomed ->
+                        if (isActivePage) currentPageZoomed = zoomed
+                    },
+                    onDismissDrag = { dy ->
+                        dismissOffsetY = (dismissOffsetY + dy).coerceAtLeast(0f)
+                    },
+                    onDismissEnd = {
+                        if (dismissOffsetY > 210f) onBack()
+                        dismissOffsetY = 0f
+                    },
+                )
             }
         }
 
@@ -254,6 +290,7 @@ fun MediaViewerScreen(
     }
 
     if (showExifSheet) {
+        val isAiEnhanced = currentMedia.displayName.startsWith("MIRA_AI_", ignoreCase = true)
         ModalBottomSheet(
             onDismissRequest = { showExifSheet = false },
             containerColor = MiraCardSurface,
@@ -265,7 +302,30 @@ fun MediaViewerScreen(
                     .windowInsetsPadding(WindowInsets.navigationBars),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Media Information", style = MaterialTheme.typography.titleLarge, color = MiraTextPrimary)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Media Information", style = MaterialTheme.typography.titleLarge, color = MiraTextPrimary, modifier = Modifier.weight(1f))
+                    if (!currentMedia.isVideo) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (isAiEnhanced) MiraAmber.copy(alpha = 0.22f) else MiraObsidian.copy(alpha = 0.6f),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                if (isAiEnhanced) {
+                                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = MiraAmberBright, modifier = Modifier.size(13.dp))
+                                }
+                                Text(
+                                    text = if (isAiEnhanced) "AI Enhanced" else "Original",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isAiEnhanced) MiraAmberBright else MiraTextSecondary,
+                                )
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(4.dp))
                 ExifRow("Filename", currentMedia.displayName)
                 ExifRow("Album", currentMedia.bucketName)
@@ -339,30 +399,75 @@ fun MediaViewerScreen(
 }
 
 @Composable
-private fun ZoomablePhotoPage(uri: Uri, name: String) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+private fun ZoomablePhotoPage(
+    uri: Uri,
+    name: String,
+    isActivePage: Boolean,
+    onZoomStateChanged: (Boolean) -> Unit,
+    onDismissDrag: (Float) -> Unit,
+    onDismissEnd: () -> Unit,
+) {
+    var scale by remember(uri) { mutableFloatStateOf(1f) }
+    var offset by remember(uri) { mutableStateOf(Offset.Zero) }
+
+    // Reset zoom cleanly when swiped away so revisiting a photo starts at 1×
+    LaunchedEffect(isActivePage) {
+        if (!isActivePage) {
+            scale = 1f
+            offset = Offset.Zero
+            onZoomStateChanged(false)
+        }
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
+            .pointerInput(uri) {
                 detectTapGestures(
                     onDoubleTap = {
-                        if (scale > 1.2f) {
+                        if (scale > 1.15f) {
                             scale = 1f
                             offset = Offset.Zero
+                            onZoomStateChanged(false)
                         } else {
                             scale = 2.6f
+                            onZoomStateChanged(true)
                         }
                     }
                 )
             }
-            .pointerInput(Unit) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    val newScale = (scale * zoom).coerceIn(1f, 5f)
-                    scale = newScale
-                    offset = if (newScale > 1.05f) offset + pan else Offset.Zero
+            .pointerInput(uri) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var pullingDown = false
+                    do {
+                        val event = awaitPointerEvent()
+                        val pointerCount = event.changes.count { it.pressed }
+                        val zoomChange = event.calculateZoom()
+                        val panChange = event.calculatePan()
+
+                        if (pointerCount >= 2 || scale > 1.05f) {
+                            val newScale = (scale * zoomChange).coerceIn(1f, 5f)
+                            scale = newScale
+                            val zoomed = newScale > 1.05f
+                            onZoomStateChanged(zoomed)
+                            if (zoomed) {
+                                offset += panChange
+                                event.changes.forEach { it.consume() }
+                            } else {
+                                offset = Offset.Zero
+                            }
+                        } else if (pointerCount == 1) {
+                            val isVerticalDown = (panChange.y > 4f && abs(panChange.y) > abs(panChange.x) * 1.3f) || pullingDown
+                            if (isVerticalDown) {
+                                pullingDown = true
+                                onDismissDrag(panChange.y)
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+
+                    if (pullingDown) onDismissEnd()
                 }
             },
         contentAlignment = Alignment.Center,
@@ -384,43 +489,166 @@ private fun ZoomablePhotoPage(uri: Uri, name: String) {
 }
 
 @Composable
-private fun InlineVideoPlayer(uri: Uri) {
-    var isPlaying by remember { mutableStateOf(true) }
-    var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
+private fun InlineVideoPlayer(
+    uri: Uri,
+    isActivePage: Boolean,
+    autoPlay: Boolean,
+    onPullDownOffset: (Float) -> Unit,
+    onPullDownEnd: () -> Unit,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isPlaying by remember(uri) { mutableStateOf(false) }
+    var durationMs by remember(uri) { mutableIntStateOf(0) }
+    var positionMs by remember(uri) { mutableIntStateOf(0) }
+    var errorMessage by remember(uri) { mutableStateOf<String?>(null) }
+    var videoViewRef by remember(uri) { mutableStateOf<VideoView?>(null) }
 
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    // Pause automatically when user swipes away from this video page
+    LaunchedEffect(isActivePage) {
+        val vv = videoViewRef ?: return@LaunchedEffect
+        if (!isActivePage && vv.isPlaying) {
+            vv.pause()
+            isPlaying = false
+        }
+    }
+
+    // Pause on app background & stop playback cleanly on dispose
+    DisposableEffect(lifecycleOwner, videoViewRef) {
+        val observer = LifecycleEventObserver { _, event ->
+            val vv = videoViewRef ?: return@LifecycleEventObserver
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                if (vv.isPlaying) {
+                    vv.pause()
+                    isPlaying = false
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            runCatching { videoViewRef?.stopPlayback() }
+        }
+    }
+
+    // Poll playback position while playing
+    LaunchedEffect(isPlaying, videoViewRef) {
+        while (isPlaying) {
+            val vv = videoViewRef
+            if (vv != null) {
+                positionMs = runCatching { vv.currentPosition }.getOrDefault(positionMs)
+                if (durationMs <= 0) {
+                    durationMs = runCatching { vv.duration }.getOrDefault(0).coerceAtLeast(0)
+                }
+            }
+            delay(250L)
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(uri) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var pullingDown = false
+                    do {
+                        val event = awaitPointerEvent()
+                        val pan = event.calculatePan()
+                        if (event.changes.size == 1 &&
+                            ((pan.y > 6f && abs(pan.y) > abs(pan.x) * 1.4f) || pullingDown)
+                        ) {
+                            pullingDown = true
+                            onPullDownOffset(pan.y)
+                            event.changes.forEach { it.consume() }
+                        }
+                    } while (event.changes.any { it.pressed })
+                    if (pullingDown) onPullDownEnd()
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
         AndroidView(
             factory = { ctx ->
                 VideoView(ctx).apply {
                     setVideoURI(uri)
                     setOnPreparedListener { mp ->
                         mp.isLooping = true
-                        start()
+                        durationMs = mp.duration.coerceAtLeast(0)
+                        if (isActivePage && autoPlay) {
+                            start()
+                            isPlaying = true
+                        }
+                    }
+                    setOnErrorListener { _, what, _ ->
+                        errorMessage = "Unable to play this video (code $what)"
+                        isPlaying = false
+                        true
                     }
                     videoViewRef = this
                 }
             },
             modifier = Modifier.fillMaxSize(),
         )
-        MiraGlassIconButton(
-            icon = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-            contentDescription = if (isPlaying) "Pause video" else "Play video",
-            visualSize = 54.dp,
-            iconSize = 26.dp,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .size(64.dp),
-            onClick = {
-                val vv = videoViewRef ?: return@MiraGlassIconButton
-                if (vv.isPlaying) {
-                    vv.pause()
-                    isPlaying = false
-                } else {
-                    vv.start()
-                    isPlaying = true
+
+        if (errorMessage != null) {
+            Text(
+                text = errorMessage!!,
+                color = MiraTextPrimary,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier
+                    .background(MiraGlassDark, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        } else {
+            MiraGlassIconButton(
+                icon = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                contentDescription = if (isPlaying) "Pause video" else "Play video",
+                visualSize = 54.dp,
+                iconSize = 26.dp,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(64.dp),
+                onClick = {
+                    val vv = videoViewRef ?: return@MiraGlassIconButton
+                    if (vv.isPlaying) {
+                        vv.pause()
+                        isPlaying = false
+                    } else {
+                        vv.start()
+                        isPlaying = true
+                    }
+                },
+            )
+
+            if (durationMs > 0) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(horizontal = 24.dp, vertical = 82.dp)
+                        .fillMaxWidth()
+                        .background(MiraGlassDark, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                ) {
+                    Slider(
+                        value = positionMs.coerceIn(0, durationMs).toFloat(),
+                        onValueChange = { v ->
+                            positionMs = v.roundToInt()
+                            runCatching { videoViewRef?.seekTo(positionMs) }
+                        },
+                        valueRange = 0f..durationMs.toFloat(),
+                        colors = SliderDefaults.colors(
+                            thumbColor = MiraAmberBright,
+                            activeTrackColor = MiraAmber,
+                        ),
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(formatMs(positionMs), style = MaterialTheme.typography.labelSmall, color = MiraTextSecondary)
+                        Text(formatMs(durationMs), style = MaterialTheme.typography.labelSmall, color = MiraTextSecondary)
+                    }
                 }
-            },
-        )
+            }
+        }
     }
 }
 
@@ -436,4 +664,9 @@ private fun formatFileSize(bytes: Long): String = when {
     bytes <= 0L -> "—"
     bytes < 1024L * 1024L -> "${bytes / 1024L} KB"
     else -> String.format(Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0))
+}
+
+private fun formatMs(ms: Int): String {
+    val totalSec = (ms / 1000).coerceAtLeast(0)
+    return String.format(Locale.US, "%d:%02d", totalSec / 60, totalSec % 60)
 }

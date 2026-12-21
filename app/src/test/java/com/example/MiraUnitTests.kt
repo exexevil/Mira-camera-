@@ -1,22 +1,35 @@
 package com.example
 
+import com.example.ai.AIPerformanceMode
+import com.example.ai.AIPriority
+import com.example.ai.AIScheduler
+import com.example.ai.AdaptiveQualityProfile
 import com.example.ai.BlurPreset
+import com.example.ai.DeviceTier
+import com.example.ai.HardwareCapabilityInspector
 import com.example.ai.ImageAnalysisMath
 import com.example.ai.ImageLightingStats
 import com.example.ai.SceneClassifier
 import com.example.ai.SceneEnhancementEngines
 import com.example.ai.SceneType
 import com.example.ai.SubjectSegmentationEngine
+import com.example.ai.ThermalAndMemoryMonitor
+import com.example.ai.ThermalStateLabel
 import com.example.camera.CameraCapabilityInspector
 import com.example.camera.CoordinateMapper
 import com.example.camera.FaceBoxSmoother
 import com.example.camera.NormalizedFaceRect
 import com.example.core.ImageExportHelper
 import com.example.core.LocationHelper
+import com.example.core.MiraSettings
+import com.example.documents.DocPoint
+import com.example.documents.DocQuad
 import com.example.editor.EditRecipe
 import com.example.editor.EditorProcessor
 import com.example.filters.FilterCategory
 import com.example.filters.MiraFilterCatalog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -339,5 +352,108 @@ class MiraUnitTests {
         assertFalse(defaultRecipe.toAIEditorOverrides().hasAnyActive)
         val blurRecipe = defaultRecipe.copy(aiBlurPreset = BlurPreset.NATURAL, aiBlurIntensity = 0.5f)
         assertTrue(blurRecipe.toAIEditorOverrides().hasAnyActive)
+    }
+
+    @Test
+    fun `v1_3 defaults preserve full photo quality and safe document defaults`() {
+        val defaults = MiraSettings()
+        assertEquals(100, defaults.jpegQuality)
+        assertTrue(defaults.highQualityCapture)
+        assertEquals(100, defaults.editorDefaultExportScale)
+        assertEquals(AIPerformanceMode.AUTO, defaults.aiPerformanceMode)
+        assertEquals("A4", defaults.docPdfPageSize)
+        assertEquals("Documents/MIRA", defaults.docSaveFolder)
+    }
+
+    @Test
+    fun `hardware buffer budget guard rejects oversized frames safely`() {
+        assertTrue(
+            HardwareCapabilityInspector.canAllocateBuffer(
+                width = 1000,
+                height = 1000,
+                bytesPerPixel = 4,
+                copies = 2,
+                safeBudgetBytes = 24L * 1024L * 1024L,
+                availableHeapBytes = 128L * 1024L * 1024L,
+            )
+        )
+        assertFalse(
+            HardwareCapabilityInspector.canAllocateBuffer(
+                width = 4000,
+                height = 3000,
+                bytesPerPixel = 4,
+                copies = 2,
+                safeBudgetBytes = 24L * 1024L * 1024L,
+                availableHeapBytes = 128L * 1024L * 1024L,
+            )
+        )
+    }
+
+    @Test
+    fun `thermal and memory profile resolver downgrades honestly under heat or low RAM`() {
+        assertEquals(
+            AdaptiveQualityProfile.FULL,
+            ThermalAndMemoryMonitor.resolveProfile(
+                mode = AIPerformanceMode.AUTO,
+                tier = DeviceTier.HIGH_CAPABILITY,
+                thermalState = ThermalStateLabel.NORMAL,
+                thermalHeadroom = 0.2f,
+                isBatterySaver = false,
+                memoryPressureLevel = 0,
+            )
+        )
+        assertEquals(
+            AdaptiveQualityProfile.THERMAL_GUARD,
+            ThermalAndMemoryMonitor.resolveProfile(
+                mode = AIPerformanceMode.AUTO,
+                tier = DeviceTier.HIGH_CAPABILITY,
+                thermalState = ThermalStateLabel.NORMAL,
+                thermalHeadroom = 0.90f, // API 30+ 0.90 = close to limit 1.0
+                isBatterySaver = false,
+                memoryPressureLevel = 0,
+            )
+        )
+        assertEquals(
+            AdaptiveQualityProfile.LOW_MEMORY,
+            ThermalAndMemoryMonitor.resolveProfile(
+                mode = AIPerformanceMode.QUALITY,
+                tier = DeviceTier.LOW_MEMORY,
+                thermalState = ThermalStateLabel.NORMAL,
+                thermalHeadroom = Float.NaN,
+                isBatterySaver = false,
+                memoryPressureLevel = 0,
+            )
+        )
+    }
+
+    @Test
+    fun `doc quad validation accepts normal pages and rejects degenerate quads`() {
+        val valid = DocQuad()
+        assertTrue(valid.isValid())
+        assertTrue(valid.area() > 0.7f)
+        assertTrue(valid.isCloseTo(DocQuad(topLeft = DocPoint(0.07f, 0.07f))))
+
+        val collapsed = DocQuad(
+            topLeft = DocPoint(0.5f, 0.5f),
+            topRight = DocPoint(0.51f, 0.5f),
+            bottomRight = DocPoint(0.51f, 0.51f),
+            bottomLeft = DocPoint(0.5f, 0.51f),
+        )
+        assertFalse(collapsed.isValid())
+    }
+
+    @Test
+    fun `ai scheduler rethrows CancellationException cleanly`() {
+        var rethrown = false
+        try {
+            runBlocking {
+                AIScheduler.runPrioritized(AIPriority.P3_POST_CAPTURE_AI, "CancelTest") {
+                    throw CancellationException("simulated cancel")
+                }
+            }
+        } catch (_: CancellationException) {
+            rethrown = true
+        }
+        assertTrue("AIScheduler must never swallow CancellationException", rethrown)
     }
 }

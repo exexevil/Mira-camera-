@@ -104,7 +104,15 @@ Generated Debug APK path: `app/build/outputs/apk/debug/app-debug.apk`.
 
 ---
 
+## v1.3.0 Upgrade Highlights & Technical Decisions
+- **Offline Document Scanner & PDF Suite (`com.example.documents`)**: Live CameraX page scanning with boundary detection, manual 4-corner perspective warp (`Matrix.setPolyToPoly`), 7 handwriting-safe filters, multi-page `PdfDocument` export (`Documents/MIRA`), built-in `PdfRenderer` viewer, single-page JPEG extraction, PDF merge, and Room v2 (`MIGRATION_1_2`) storage surfaced in **Gallery → Documents**.
+- **Adaptive Hardware, Thermal & Memory Core**: Honest runtime inspection (`HardwareCapabilityInspector`), API 29+ thermal status + API 30+ rate-limited `getThermalHeadroom` (`≥ 3.5s`, `0.0=cool, 1.0=limit`), `onTrimMemory` Coil cache trimming (with `android:largeHeap="true"` removed), P0–P4 `AIScheduler`, and local-only `CrashDiagnostics` / `ApplicationExitInfo` diagnostics in Settings (11 categories).
+- **Full Original Photo Quality**: Defaults to `jpegQuality = 100`, `ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY` with safe driver fallback, direct raw JPEG copy when untouched (`natural_pure` + no crop/mirror), and memory-bounded horizontal strip processing (`applyFullResStripsSync`) preserving exact `width × height`.
+
 ## Known Hardware Limitations
 - Vendor CameraX Extensions (`Portrait/Bokeh`, `Night`, `HDR`) and manual Camera2 controls (`ISO`, `Shutter Speed`, `Manual Focus`, `RAW/DNG`) depend on what each device's camera HAL exposes. Unsupported options are detected dynamically and disabled gracefully so capture always remains reliable.
 - Real-time GPU `RenderEffect` preview filtering requires Android 12 (API 31+); API 24–30 devices show a lightweight tint preview while still saving the exact full ColorMatrix filter result on capture.
 - MIRA Smart AI uses **single-image** computational enhancement (not multi-frame RAW HDR stacking or cloud generative AI). Non-human pet/object bokeh uses bounding-box color-guided matting refined by a Fast Guided Filter and is automatically skipped when subject-background contrast is low.
+- **Offline OCR is Latin script only** (`com.google.mlkit:text-recognition:16.0.1`). Bengali OCR is **not** bundled and requires an external script model if added in a future release.
+- **JPEG is lossy even at quality 100**: untouched `natural_pure` shots bypass recompression by copying the camera-written JPEG bytes directly, but filtered/cropped/AI-enhanced exports re-encode via `Bitmap.compress(JPEG, 100)` (or lossless `PNG`).
+- **Physical Android device testing** (including realme C31 / Android 13 thermal & HAL validation) has **not** been executed in this cloud build environment; automated verification covers Gradle APK compilation, JVM unit tests, and Robolectric tests.

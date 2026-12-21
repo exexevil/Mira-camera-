@@ -5,11 +5,16 @@ import android.net.Uri
 import androidx.camera.core.CameraSelector
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ai.AIPriority
+import com.example.ai.AIScheduler
 import com.example.ai.AIStrengthMode
+import com.example.ai.HardwareCapabilityInspector
 import com.example.ai.LiveSceneHint
 import com.example.ai.MiraAIEngine
 import com.example.ai.SceneClassifier
+import com.example.ai.ThermalAndMemoryMonitor
 import com.example.core.AspectRatioOption
+import com.example.core.CrashDiagnostics
 import com.example.core.GridOverlayType
 import com.example.core.ImageExportHelper
 import com.example.core.ImageFormatOption
@@ -24,6 +29,7 @@ import com.example.filters.FilterCategory
 import com.example.filters.MiraFilter
 import com.example.filters.MiraFilterCatalog
 import com.example.filters.MiraFilterCatalog.toMiraFilter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -125,6 +131,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     init {
         viewModelScope.launch {
             settingsRepo.settingsFlow.collect { s ->
+                ThermalAndMemoryMonitor.setUserPerformanceMode(s.aiPerformanceMode)
+                ThermalAndMemoryMonitor.pollThermalHeadroomIfDue()
                 _uiState.update { curr ->
                     val initApplied = curr.isReady
                     curr.copy(
@@ -643,12 +651,26 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         if (postCaptureAiJob?.isActive == true) return
         postCaptureAiJob = viewModelScope.launch {
             _uiState.update { it.copy(isAiProcessingPostCapture = true) }
-            val outcome = withContext(Dispatchers.Default) {
-                runCatching {
-                    val maxDim = aiSettings.effectiveQuality().maxWorkingDimension
-                    val decoded = ImageExportHelper.decodeSampledBitmap(getApplication(), sourceUri, maxDimension = maxDim)
-                        ?: return@runCatching null
-                    val (enhanced, info) = aiEngine.enhanceForCapture(decoded, aiSettings)
+            val outcome = try {
+                AIScheduler.runPrioritized(
+                    priority = AIPriority.P3_POST_CAPTURE_AI,
+                    taskName = "Post-Capture AI Enhance",
+                    dispatcher = Dispatchers.Default,
+                ) {
+                    val hw = HardwareCapabilityInspector.inspect(getApplication())
+                    val health = ThermalAndMemoryMonitor.snapshot.value
+                    val profile = health.activeProfile
+                    val decoded = ImageExportHelper.decodeSampledBitmap(
+                        getApplication(),
+                        sourceUri,
+                        maxDimension = 8192,
+                    ) ?: return@runPrioritized null
+                    val (enhanced, info) = aiEngine.enhanceForCapture(
+                        source = decoded,
+                        settings = aiSettings,
+                        safeTransientBudgetBytes = hw.safeTransientBufferBytes,
+                        forceStripFallback = profile.useStripFallbackAlways,
+                    )
                     val saved = ImageExportHelper.saveBitmapToMediaStore(
                         context = getApplication(),
                         bitmap = enhanced,
@@ -664,7 +686,12 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                     if (enhanced !== decoded && !enhanced.isRecycled) enhanced.recycle()
                     if (!decoded.isRecycled) decoded.recycle()
                     saved?.uri?.let { it to info }
-                }.getOrNull()
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                CrashDiagnostics.recordThrowable("PostCaptureAI", t)
+                null
             }
             _uiState.update { curr ->
                 curr.copy(

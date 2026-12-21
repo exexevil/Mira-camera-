@@ -16,12 +16,18 @@ import androidx.navigation.navArgument
 import coil.Coil
 import coil.ImageLoader
 import coil.decode.VideoFrameDecoder
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
+import com.example.ai.ThermalAndMemoryMonitor
 import com.example.camera.CameraScreen
 import com.example.camera.CameraViewModel
 import com.example.core.VolumeKeyAction
+import com.example.documents.DocumentScannerScreen
+import com.example.documents.DocumentScannerViewModel
 import com.example.editor.EditorScreen
 import com.example.editor.EditorViewModel
 import com.example.gallery.GalleryScreen
+import com.example.gallery.GalleryTab
 import com.example.gallery.GalleryViewModel
 import com.example.gallery.MediaViewerScreen
 import com.example.settings.SettingsScreen
@@ -33,6 +39,7 @@ object MiraRoutes {
     const val GALLERY = "gallery"
     const val VIEWER = "viewer/{index}"
     const val EDITOR = "editor?uri={uri}"
+    const val SCANNER = "scanner"
     const val SETTINGS = "settings"
 
     fun viewer(index: Int): String = "viewer/$index"
@@ -44,6 +51,7 @@ class MainActivity : ComponentActivity() {
     private val cameraViewModel: CameraViewModel by viewModels()
     private val galleryViewModel: GalleryViewModel by viewModels()
     private val editorViewModel: EditorViewModel by viewModels()
+    private val scannerViewModel: DocumentScannerViewModel by viewModels()
     private val settingsViewModel: SettingsViewModel by viewModels()
 
     private var isCameraRouteActive = true
@@ -53,9 +61,23 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        // Configure Coil with VideoFrameDecoder for crisp video thumbnails in MIRA Gallery
+        // Initialize thermal, battery-saver, and memory pressure monitoring
+        ThermalAndMemoryMonitor.initialize(this)
+
+        // Configure bounded Coil ImageLoader (18% heap memory cache, 64 MB disk cache)
         Coil.setImageLoader(
             ImageLoader.Builder(this)
+                .memoryCache {
+                    MemoryCache.Builder(this)
+                        .maxSizePercent(0.18)
+                        .build()
+                }
+                .diskCache {
+                    DiskCache.Builder()
+                        .directory(cacheDir.resolve("coil_media_cache"))
+                        .maxSizeBytes(64L * 1024L * 1024L)
+                        .build()
+                }
                 .components { add(VideoFrameDecoder.Factory()) }
                 .crossfade(true)
                 .build()
@@ -81,6 +103,10 @@ class MainActivity : ComponentActivity() {
                                 isCameraRouteActive = false
                                 navController.navigate(MiraRoutes.SETTINGS)
                             },
+                            onOpenScanner = {
+                                isCameraRouteActive = false
+                                navController.navigate(MiraRoutes.SCANNER)
+                            },
                         )
                     }
 
@@ -91,6 +117,23 @@ class MainActivity : ComponentActivity() {
                             onBack = { navController.popBackStack() },
                             onOpenViewer = { index ->
                                 navController.navigate(MiraRoutes.viewer(index))
+                            },
+                            onOpenScanner = {
+                                navController.navigate(MiraRoutes.SCANNER)
+                            },
+                        )
+                    }
+
+                    composable(MiraRoutes.SCANNER) {
+                        isCameraRouteActive = false
+                        DocumentScannerScreen(
+                            viewModel = scannerViewModel,
+                            onBack = { navController.popBackStack() },
+                            onOpenDocumentsGallery = {
+                                galleryViewModel.selectTab(GalleryTab.DOCUMENTS)
+                                navController.navigate(MiraRoutes.GALLERY) {
+                                    popUpTo(MiraRoutes.CAMERA)
+                                }
                             },
                         )
                     }
@@ -136,6 +179,16 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    @Deprecated("Overrides ComponentCallbacks2.onTrimMemory for proactive cache trimming")
+    override fun onTrimMemory(level: Int) {
+        @Suppress("DEPRECATION")
+        super.onTrimMemory(level)
+        ThermalAndMemoryMonitor.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            runCatching { Coil.imageLoader(this).memoryCache?.clear() }
         }
     }
 

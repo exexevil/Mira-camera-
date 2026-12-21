@@ -28,6 +28,7 @@ import androidx.camera.core.UseCaseGroup
 import androidx.camera.core.ViewPort
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.extensions.ExtensionMode
 import androidx.camera.extensions.ExtensionsManager
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -40,13 +41,17 @@ import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
+import com.example.ai.AIPriority
+import com.example.ai.AIScheduler
 import com.example.core.AspectRatioOption
+import com.example.core.CrashDiagnostics
 import com.example.core.ImageExportHelper
 import com.example.core.ImageFormatOption
 import com.example.core.PermissionsHelper
 import com.example.core.SavedImageResult
 import com.example.filters.FilterProcessor
 import com.example.filters.MiraFilter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -90,16 +95,24 @@ class CameraEngine(private val context: Context) {
 
     suspend fun ensureInitialized(): Boolean = withContext(Dispatchers.Main) {
         if (cameraProvider != null) return@withContext true
-        val provider = runCatching {
-            suspendCancellableCoroutine<ProcessCameraProvider> { cont ->
+        val provider = try {
+            suspendCancellableCoroutine<ProcessCameraProvider?> { cont ->
                 val future = ProcessCameraProvider.getInstance(context)
                 future.addListener({
                     runCatching { future.get() }
                         .onSuccess { if (cont.isActive) cont.resume(it) }
-                        .onFailure { if (cont.isActive) cont.resume(null as ProcessCameraProvider) }
+                        .onFailure {
+                            CrashDiagnostics.recordThrowable("CameraProvider", it)
+                            if (cont.isActive) cont.resume(null)
+                        }
                 }, mainExecutor)
             }
-        }.getOrNull() ?: return@withContext false
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            CrashDiagnostics.recordThrowable("CameraProvider", t)
+            null
+        } ?: return@withContext false
 
         cameraProvider = provider
         extensionsManager = runCatching {
@@ -166,6 +179,10 @@ class CameraEngine(private val context: Context) {
         val resSelector = ResolutionSelector.Builder()
             .setAspectRatioStrategy(ratioStrategy)
             .build()
+        val captureResSelector = ResolutionSelector.Builder()
+            .setAspectRatioStrategy(ratioStrategy)
+            .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+            .build()
 
         val previewUseCase = Preview.Builder()
             .setResolutionSelector(resSelector)
@@ -181,7 +198,7 @@ class CameraEngine(private val context: Context) {
         val rotation = previewView.display?.rotation ?: Surface.ROTATION_0
         val imgCapture = ImageCapture.Builder()
             .setCaptureMode(captureMode)
-            .setResolutionSelector(resSelector)
+            .setResolutionSelector(captureResSelector)
             .setTargetRotation(rotation)
             .setFlashMode(mapFlashMode(flashMode))
             .build()
@@ -272,13 +289,21 @@ class CameraEngine(private val context: Context) {
             onCapabilitiesReady(caps)
         } catch (t: Throwable) {
             // Safe fallback without extensions or analysis if vendor driver rejects combination
+            CrashDiagnostics.recordThrowable("CameraBind", t)
             runCatching {
                 provider.unbindAll()
+                val safeCapture = ImageCapture.Builder()
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                    .setResolutionSelector(resSelector)
+                    .setTargetRotation(rotation)
+                    .setFlashMode(mapFlashMode(flashMode))
+                    .build()
+                imageCapture = safeCapture
                 val fallback = provider.bindToLifecycle(
                     lifecycleOwner,
                     baseSelector,
                     previewUseCase,
-                    imgCapture,
+                    safeCapture,
                 )
                 camera = fallback
                 val caps = CameraCapabilityInspector.inspect(
@@ -289,6 +314,7 @@ class CameraEngine(private val context: Context) {
                 )
                 onCapabilitiesReady(caps)
             }.onFailure {
+                CrashDiagnostics.recordThrowable("CameraBindFallback", it)
                 onError("Unable to open camera: ${it.localizedMessage ?: "hardware unavailable"}")
             }
         }
@@ -436,6 +462,7 @@ class CameraEngine(private val context: Context) {
         val outputOptions = ImageCapture.OutputFileOptions.Builder(tempFile).build()
 
         val savedTemp = suspendCancellableCoroutine<Boolean> { cont ->
+            cont.invokeOnCancellation { tempFile.delete() }
             capture.takePicture(
                 outputOptions,
                 mainExecutor,
@@ -445,6 +472,7 @@ class CameraEngine(private val context: Context) {
                     }
 
                     override fun onError(exception: ImageCaptureException) {
+                        CrashDiagnostics.recordThrowable("ImageCapture", exception)
                         if (cont.isActive) cont.resume(false)
                     }
                 }
@@ -456,14 +484,66 @@ class CameraEngine(private val context: Context) {
             return@withContext Result.failure(IllegalStateException("Capture failed"))
         }
 
-        withContext(Dispatchers.IO) {
+        AIScheduler.runPrioritized(
+            priority = AIPriority.P0_CAPTURE_SAVE,
+            taskName = "Save Original Capture",
+            dispatcher = Dispatchers.IO,
+        ) {
             try {
+                val shouldMirror = isFrontCamera && mirrorFront
                 val tempUri = Uri.fromFile(tempFile)
-                val decoded = ImageExportHelper.decodeSampledBitmap(context, tempUri, maxDimension = 4096)
-                    ?: BitmapFactory.decodeFile(tempFile.absolutePath)
-                    ?: return@withContext Result.failure(IllegalStateException("Failed to decode image"))
+                val isUntouchedFilter = filter.id == "natural_pure" || filterIntensity <= 0.01f
 
-                val oriented = if (isFrontCamera && mirrorFront) {
+                // Fast lossless-copy path: preserve exact camera JPEG bytes when untouched
+                if (isUntouchedFilter && !shouldMirror && format == ImageFormatOption.JPEG && targetAspectRatio <= 0f) {
+                    val rawSaved = ImageExportHelper.saveRawJpegFileToMediaStore(
+                        context = context,
+                        sourceFile = tempFile,
+                        relativeFolder = relativeFolder,
+                        filePrefix = "MIRA",
+                        captureTimeMillis = captureTimeMillis,
+                        captureLocation = captureLocation,
+                        preserveExif = preserveExif,
+                        stripLocation = stripLocation,
+                    )
+                    tempFile.delete()
+                    return@runPrioritized if (rawSaved != null) {
+                        Result.success(rawSaved)
+                    } else {
+                        Result.failure(IllegalStateException("Could not save to gallery"))
+                    }
+                }
+
+                // Check if raw aspect matches viewport so we can still bypass recompression
+                if (isUntouchedFilter && !shouldMirror && format == ImageFormatOption.JPEG && targetAspectRatio > 0f) {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(tempFile.absolutePath, bounds)
+                    if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+                        val rawRatio = bounds.outWidth.toFloat() / bounds.outHeight.toFloat()
+                        if (kotlin.math.abs(rawRatio - targetAspectRatio) < 0.025f ||
+                            kotlin.math.abs((1f / rawRatio) - targetAspectRatio) < 0.025f
+                        ) {
+                            val rawSaved = ImageExportHelper.saveRawJpegFileToMediaStore(
+                                context = context,
+                                sourceFile = tempFile,
+                                relativeFolder = relativeFolder,
+                                filePrefix = "MIRA",
+                                captureTimeMillis = captureTimeMillis,
+                                captureLocation = captureLocation,
+                                preserveExif = preserveExif,
+                                stripLocation = stripLocation,
+                            )
+                            tempFile.delete()
+                            if (rawSaved != null) return@runPrioritized Result.success(rawSaved)
+                        }
+                    }
+                }
+
+                val decoded = ImageExportHelper.decodeSampledBitmap(context, tempUri, maxDimension = 8192)
+                    ?: BitmapFactory.decodeFile(tempFile.absolutePath)
+                    ?: return@runPrioritized Result.failure(IllegalStateException("Failed to decode image"))
+
+                val oriented = if (shouldMirror) {
                     val m = Matrix().apply { postScale(-1f, 1f) }
                     val flipped = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, m, true)
                     if (flipped !== decoded) decoded.recycle()
@@ -506,8 +586,12 @@ class CameraEngine(private val context: Context) {
                 } else {
                     Result.failure(IllegalStateException("Could not save to gallery"))
                 }
+            } catch (ce: CancellationException) {
+                tempFile.delete()
+                throw ce
             } catch (t: Throwable) {
                 tempFile.delete()
+                CrashDiagnostics.recordThrowable("CaptureSave", t)
                 Result.failure(t)
             }
         }
@@ -593,6 +677,7 @@ class CameraEngine(private val context: Context) {
     fun release() {
         runCatching {
             activeRecording?.stop()
+            imageAnalysis?.clearAnalyzer()
             cameraProvider?.unbindAll()
         }
         analysisExecutor.shutdown()

@@ -12,9 +12,11 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.InputStream
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -104,7 +106,7 @@ object ImageExportHelper {
         context: Context,
         bitmap: Bitmap,
         format: ImageFormatOption = ImageFormatOption.JPEG,
-        quality: Int = 92,
+        quality: Int = 100,
         relativeFolder: String = "DCIM/MIRA",
         filePrefix: String = "MIRA",
         captureTimeMillis: Long = System.currentTimeMillis(),
@@ -177,7 +179,7 @@ object ImageExportHelper {
                         dstExif.setAttribute(ExifInterface.TAG_OFFSET_TIME_DIGITIZED, exifOffset)
                         dstExif.setAttribute(ExifInterface.TAG_OFFSET_TIME, exifOffset)
                         dstExif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
-                        dstExif.setAttribute(ExifInterface.TAG_SOFTWARE, "MIRA Camera 1.2")
+                        dstExif.setAttribute(ExifInterface.TAG_SOFTWARE, "MIRA Camera 1.3")
 
                         if (stripLocation) {
                             clearGpsTags(dstExif)
@@ -212,7 +214,114 @@ object ImageExportHelper {
                 savedDateTime = actualDateTime,
                 savedOffsetTime = actualOffset,
             )
-        } catch (_: Throwable) {
+        } catch (ce: CancellationException) {
+            runCatching { resolver.delete(targetUri, null, null) }
+            throw ce
+        } catch (t: Throwable) {
+            CrashDiagnostics.recordThrowable("ImageExport", t)
+            runCatching { resolver.delete(targetUri, null, null) }
+            null
+        }
+    }
+
+    /**
+     * Copies camera-written JPEG bytes straight into MediaStore without decoding or recompressing
+     * when the user selected untouched Original (natural_pure) capture with no crop or mirror.
+     */
+    suspend fun saveRawJpegFileToMediaStore(
+        context: Context,
+        sourceFile: File,
+        relativeFolder: String = "DCIM/MIRA",
+        filePrefix: String = "MIRA",
+        captureTimeMillis: Long = System.currentTimeMillis(),
+        captureLocation: Location? = null,
+        preserveExif: Boolean = true,
+        stripLocation: Boolean = false,
+    ): SavedImageResult? = withContext(Dispatchers.IO) {
+        if (!sourceFile.exists() || sourceFile.length() <= 0L) return@withContext null
+        val resolver = context.contentResolver
+        val displayName = generateFileName(filePrefix, "jpg", captureTimeMillis)
+        val safeFolder = relativeFolder.trim().trimStart('/').ifBlank { "DCIM/MIRA" }
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.DATE_TAKEN, captureTimeMillis)
+            put(MediaStore.Images.Media.DATE_ADDED, captureTimeMillis / 1000L)
+            put(MediaStore.Images.Media.DATE_MODIFIED, captureTimeMillis / 1000L)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, safeFolder)
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+        }
+        val targetUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: return@withContext null
+        try {
+            resolver.openOutputStream(targetUri)?.use { out ->
+                sourceFile.inputStream().use { input -> input.copyTo(out) }
+            } ?: run {
+                resolver.delete(targetUri, null, null)
+                return@withContext null
+            }
+
+            val (exifDateTime, exifOffset) = formatExifTimestamp(captureTimeMillis)
+            var verifiedTimestamp = false
+            var verifiedGps = false
+            var actualDateTime: String? = null
+            var actualOffset: String? = null
+
+            runCatching {
+                resolver.openFileDescriptor(targetUri, "rw")?.use { pfd ->
+                    val dstExif = ExifInterface(pfd.fileDescriptor)
+                    if (!preserveExif) {
+                        clearGpsTags(dstExif)
+                    }
+                    if (dstExif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL).isNullOrBlank()) {
+                        dstExif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, exifDateTime)
+                    }
+                    if (dstExif.getAttribute(ExifInterface.TAG_DATETIME_DIGITIZED).isNullOrBlank()) {
+                        dstExif.setAttribute(ExifInterface.TAG_DATETIME_DIGITIZED, exifDateTime)
+                    }
+                    dstExif.setAttribute(ExifInterface.TAG_DATETIME, exifDateTime)
+                    dstExif.setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, exifOffset)
+                    dstExif.setAttribute(ExifInterface.TAG_OFFSET_TIME_DIGITIZED, exifOffset)
+                    dstExif.setAttribute(ExifInterface.TAG_OFFSET_TIME, exifOffset)
+                    dstExif.setAttribute(ExifInterface.TAG_SOFTWARE, "MIRA Camera 1.3")
+                    if (stripLocation) {
+                        clearGpsTags(dstExif)
+                    } else if (captureLocation != null) {
+                        dstExif.setGpsInfo(captureLocation)
+                    }
+                    dstExif.saveAttributes()
+                }
+            }
+
+            runCatching {
+                resolver.openInputStream(targetUri)?.use { verifyStream ->
+                    val check = ExifInterface(verifyStream)
+                    actualDateTime = check.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+                    actualOffset = check.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
+                    verifiedTimestamp = !actualDateTime.isNullOrBlank()
+                    verifiedGps = check.latLong != null
+                }
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val publish = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                resolver.update(targetUri, publish, null, null)
+            }
+
+            SavedImageResult(
+                uri = targetUri,
+                hasVerifiedTimestamp = verifiedTimestamp,
+                hasVerifiedGps = verifiedGps,
+                savedDateTime = actualDateTime,
+                savedOffsetTime = actualOffset,
+            )
+        } catch (ce: CancellationException) {
+            runCatching { resolver.delete(targetUri, null, null) }
+            throw ce
+        } catch (t: Throwable) {
+            CrashDiagnostics.recordThrowable("ImageExportRaw", t)
             runCatching { resolver.delete(targetUri, null, null) }
             null
         }

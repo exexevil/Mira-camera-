@@ -2,6 +2,8 @@ package com.example
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.ai.AIAnalysisResult
 import com.example.ai.AIEditorOverrides
@@ -13,16 +15,28 @@ import com.example.ai.SceneType
 import com.example.core.ImageExportHelper
 import com.example.core.LocationAvailabilityStatus
 import com.example.core.LocationHelper
+import com.example.data.DocumentEntity
+import com.example.data.DocumentPageEntity
+import com.example.data.MiraDatabase
+import com.example.documents.DocFilter
+import com.example.documents.DocQuad
+import com.example.documents.DocumentProcessor
 import com.example.editor.EditRecipe
 import com.example.filters.FilterProcessor
 import com.example.filters.MiraFilterCatalog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.Executors
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36]) // Keep pinned to 36; Robolectric 4.16.1 does not support API 37
@@ -190,5 +204,96 @@ class ExampleRobolectricTest {
         enhanced.recycle()
         src.recycle()
         engine.close()
+    }
+
+    @Test
+    fun `ai strip processor preserves exact dimensions and brightens dark image`() {
+        val w = 80
+        val h = 140
+        val src = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        src.eraseColor(Color.rgb(28, 30, 34))
+        val pixels = IntArray(w * h)
+        src.getPixels(pixels, 0, w, 0, 0, w, h)
+        val stats = ImageAnalysisMath.analyzePixels(pixels, w, h, stride = 2)
+        val analysis = AIAnalysisResult(sceneType = SceneType.NIGHT_LOW_LIGHT, lighting = stats)
+        val engine = MiraAIEngine()
+        val result = engine.applyFullResStripsSync(
+            source = src,
+            analysis = analysis,
+            overrides = AIEditorOverrides(autoLight = 0.85f, lowLightRecovery = 0.75f),
+            stripHeight = 40,
+        )
+        assertEquals(w, result.width)
+        assertEquals(h, result.height)
+        assertTrue(Color.red(result.getPixel(40, 100)) > Color.red(src.getPixel(40, 100)))
+        result.recycle()
+        src.recycle()
+        engine.close()
+    }
+
+    @Test
+    fun `document processor warps quad and applies readable filters`() {
+        val src = Bitmap.createBitmap(120, 160, Bitmap.Config.ARGB_8888)
+        src.eraseColor(Color.rgb(215, 212, 204))
+        val warped = DocumentProcessor.warpPerspective(src, DocQuad(), maxOutputDimension = 180)
+        assertTrue(warped.width >= 64 && warped.height >= 64)
+
+        val cleaned = DocumentProcessor.applyDocumentFilter(warped, DocFilter.AUTO_CLEAN)
+        val bw = DocumentProcessor.applyDocumentFilter(warped, DocFilter.HIGH_CONTRAST_BW)
+        val rotated = DocumentProcessor.rotateBitmap(warped, 90f)
+        assertEquals(warped.width, cleaned.width)
+        assertEquals(warped.height, bw.height)
+        assertEquals(warped.height, rotated.width)
+
+        rotated.recycle()
+        bw.recycle()
+        cleaned.recycle()
+        warped.recycle()
+        src.recycle()
+    }
+
+    @Test
+    fun `room v2 documents dao inserts renames favourites and deletes cleanly`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val executor = Executors.newSingleThreadExecutor()
+        val db = Room.inMemoryDatabaseBuilder(context, MiraDatabase::class.java)
+            .setQueryExecutor(executor)
+            .setTransactionExecutor(executor)
+            .build()
+        try {
+            runBlocking(Dispatchers.IO) {
+                val dao = db.miraDao()
+                val doc = DocumentEntity(
+                    id = "doc_1",
+                    title = "Receipt",
+                    fileUri = "content://media/external/file/10",
+                    pageCount = 2,
+                    sizeBytes = 42000L,
+                )
+                dao.upsertDocument(doc)
+                dao.upsertDocumentPages(
+                    listOf(
+                        DocumentPageEntity("p1", "doc_1", 0, "/tmp/p1.jpg"),
+                        DocumentPageEntity("p2", "doc_1", 1, "/tmp/p2.jpg"),
+                    )
+                )
+                assertEquals(2, dao.getDocumentPages("doc_1").size)
+                assertNotNull(dao.getDocumentById("doc_1"))
+
+                dao.renameDocument("doc_1", "Updated Receipt")
+                dao.setDocumentFavourite("doc_1", true)
+                val updated = dao.getDocumentById("doc_1")
+                assertEquals("Updated Receipt", updated?.title)
+                assertEquals(true, updated?.isFavourite)
+                assertEquals(1, dao.observeDocuments().first().size)
+
+                dao.deleteDocument("doc_1")
+                assertNull(dao.getDocumentById("doc_1"))
+                assertTrue(dao.getDocumentPages("doc_1").isEmpty())
+            }
+        } finally {
+            db.close()
+            executor.shutdownNow()
+        }
     }
 }
