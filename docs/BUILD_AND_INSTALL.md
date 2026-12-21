@@ -25,7 +25,7 @@
 
 ## Building Locally
 
-Requirements: JDK 17 and Android SDK (API 37).
+Requirements: JDK 21 and Android SDK (API 37).
 
 ```bash
 chmod +x gradlew

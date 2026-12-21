@@ -2,9 +2,7 @@ name: MIRA Camera Debug APK
 
 on:
   push:
-    branches: ["main", "master", "develop"]
   pull_request:
-    branches: ["main", "master"]
   workflow_dispatch:
 
 permissions:
@@ -32,11 +30,11 @@ jobs:
       - name: Validate Gradle Wrapper
         uses: gradle/actions/wrapper-validation@v6
 
-      - name: Set up JDK 17 (Temurin)
+      - name: Set up JDK 21 (Temurin)
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Set up Gradle with dependency caching
         uses: gradle/actions/setup-gradle@v6
@@ -46,12 +44,64 @@ jobs:
       - name: Ensure gradlew is executable
         run: chmod +x gradlew
 
-      - name: Verify Java, Gradle, and Android SDK environment
+      - name: Restore debug signing keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              echo "Decoding debug.keystore from debug.keystore.base64..."
+              base64 --decode debug.keystore.base64 > debug.keystore
+            else
+              echo "debug.keystore.base64 not found; generating standard Android debug keystore..."
+              keytool -genkeypair -noprompt \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+          ls -lh debug.keystore
+
+      - name: Ensure Android SDK platform 37 and licenses are ready
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-unset}"
+
+          if [ -n "$SDK_ROOT" ] && [ -d "$SDK_ROOT" ]; then
+            # Accept SDK licenses non-interactively so Gradle/AGP never stalls
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+            if [ -n "$SDKMANAGER" ]; then
+              set +o pipefail
+              yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+              set -o pipefail
+
+              if [ ! -d "$SDK_ROOT/platforms/android-37" ] && [ ! -d "$SDK_ROOT/platforms/android-37.0" ]; then
+                echo "Installing Android SDK Platform 37..."
+                "$SDKMANAGER" "platforms;android-37.0" || "$SDKMANAGER" "platforms;android-37" || true
+              fi
+
+              if [ -d "$SDK_ROOT/platforms/android-37.0" ] && [ ! -e "$SDK_ROOT/platforms/android-37" ]; then
+                echo "Linking android-37 -> android-37.0 for AGP compatibility..."
+                ln -s "$SDK_ROOT/platforms/android-37.0" "$SDK_ROOT/platforms/android-37"
+              fi
+            fi
+            ls -la "$SDK_ROOT/platforms/" || true
+          else
+            echo "WARNING: ANDROID_HOME / ANDROID_SDK_ROOT not set on runner."
+          fi
+
+      - name: Verify Java and Gradle environment
         run: |
           java -version
           ./gradlew --no-daemon --version
-          echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
-          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-unset}"
 
       - name: Run unit tests, lint, and assemble Debug APK
         run: ./gradlew --no-daemon clean testDebugUnitTest lintDebug :app:assembleDebug
@@ -75,6 +125,8 @@ jobs:
           fi
 
           APK_FILE="$(basename "$APK_PATH")"
+          APK_SIZE="$(du -h "$APK_PATH" | cut -f1)"
+          APK_SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"
           BUILD_TIME_UTC="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
           BRANCH_NAME="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME:-unknown}}"
           ARTIFACT_NAME="MIRA-Camera-Debug-APK-${GITHUB_RUN_NUMBER}"
@@ -91,6 +143,8 @@ jobs:
           GitHub Actions Run Number: ${GITHUB_RUN_NUMBER}
           Build Date (UTC): ${BUILD_TIME_UTC}
           APK Filename: ${APK_FILE}
+          APK Size: ${APK_SIZE}
+          APK SHA-256: ${APK_SHA256}
 
           Installation Instructions:
           1. Download and unzip the artifact "${ARTIFACT_NAME}" from GitHub Actions.
@@ -100,6 +154,8 @@ jobs:
           EOF
 
           echo "apk_file=$APK_FILE" >> "$GITHUB_OUTPUT"
+          echo "apk_size=$APK_SIZE" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
           echo "artifact_name=$ARTIFACT_NAME" >> "$GITHUB_OUTPUT"
           echo "branch_name=$BRANCH_NAME" >> "$GITHUB_OUTPUT"
           echo "build_time_utc=$BUILD_TIME_UTC" >> "$GITHUB_OUTPUT"
@@ -143,6 +199,8 @@ jobs:
             echo "| **Run Number** | \`${GITHUB_RUN_NUMBER}\` |"
             echo "| **APK Artifact Name** | \`${{ steps.stage_apk.outputs.artifact_name || 'Not produced' }}\` |"
             echo "| **APK File** | \`${{ steps.stage_apk.outputs.apk_file || 'None' }}\` |"
+            echo "| **APK Size** | \`${{ steps.stage_apk.outputs.apk_size || 'N/A' }}\` |"
+            echo "| **APK SHA-256** | \`${{ steps.stage_apk.outputs.apk_sha256 || 'N/A' }}\` |"
             echo ""
             echo "### How to Download the APK"
             echo "1. Scroll to the **Artifacts** section at the bottom of this workflow run page."
