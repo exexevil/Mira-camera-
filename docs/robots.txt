@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://exexevil.github.io/Mira-camera-/sitemap.xml

@@ -1,4 +1,6 @@
 (() => {
+  document.body.classList.add("js-enabled");
+
   const header = document.querySelector(".site-header");
   const progress = document.getElementById("scroll-progress");
   const menuButton = document.querySelector(".menu-toggle");
