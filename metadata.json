@@ -1,6 +1,6 @@
 {
   "name": "MIRA Camera",
-  "description": "A luxury dark Android camera with live filters, CameraX Pro controls, built-in gallery, and non-destructive photo editor.",
+  "description": "A privacy-first darkroom Android camera with CameraX 1.6.2 Pro controls, 100% on-device Smart AI, 28 optical filters, built-in Gallery, non-destructive Photo Editor, and offline Document Scanner & PDF Suite.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

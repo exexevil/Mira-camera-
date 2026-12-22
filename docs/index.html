@@ -1,214 +1,1219 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f2f0e9">
-  <title>MIRA Camera — A more considered way to capture</title>
-  <meta name="description" content="MIRA Camera is a privacy-first Android photography workspace with hardware-aware camera controls, on-device AI, 28 creative filters, a built-in gallery, photo editing and document scanning.">
-  <meta name="robots" content="index,follow">
-  <link rel="canonical" href="https://exexevil.github.io/Mira-camera-/">
-  <meta property="og:type" content="website">
-  <meta property="og:site_name" content="MIRA Camera">
-  <meta property="og:title" content="MIRA Camera — A more considered way to capture">
-  <meta property="og:description" content="Capture, refine and organise — in one privacy-first Android photography workspace.">
-  <meta property="og:url" content="https://exexevil.github.io/Mira-camera-/">
-  <meta property="og:image" content="https://exexevil.github.io/Mira-camera-/assets/screenshots/social-preview.jpg">
-  <meta property="og:image:alt" content="MIRA Camera branding over a premium camera-lens photograph">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="MIRA Camera">
-  <meta name="twitter:description" content="A more considered way to capture.">
-  <meta name="twitter:image" content="https://exexevil.github.io/Mira-camera-/assets/screenshots/social-preview.jpg">
-  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="preload" as="image" href="./assets/screenshots/hero-alpine-dusk.jpg" fetchpriority="high">
-  <link rel="stylesheet" href="./styles.css">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#07080a" />
+  <title>MIRA Camera — Crafted for the Quiet Moment</title>
+  <meta
+    name="description"
+    content="Download MIRA Camera for Android directly. A privacy-first CameraX 1.6 photography workspace with hardware-aware Pro controls, 100% on-device Smart AI, 28 optical filters, built-in gallery, non-destructive editor, and offline document scanner."
+  />
+  <meta name="robots" content="index,follow" />
+  <link rel="canonical" href="https://exexevil.github.io/Mira-camera-/" />
+
+  <!-- Open Graph / Social Preview -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="MIRA Camera" />
+  <meta property="og:title" content="MIRA Camera — Crafted for the Quiet Moment" />
+  <meta
+    property="og:description"
+    content="Direct APK download. Zero cloud, zero accounts. Pro CameraX optics, on-device AI, 28 film-inspired presets, Gallery, Editor, and offline PDF suite."
+  />
+  <meta property="og:url" content="https://exexevil.github.io/Mira-camera-/" />
+  <meta property="og:image" content="https://exexevil.github.io/Mira-camera-/assets/screenshots/social-preview.jpg" />
+  <meta property="og:image:alt" content="MIRA Camera branding over a dark anodized camera lens with brass accent ring" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="MIRA Camera — Android Computational Photography" />
+  <meta name="twitter:description" content="Direct one-tap APK download. Privacy-first camera, editor, gallery, and offline scanner." />
+  <meta name="twitter:image" content="https://exexevil.github.io/Mira-camera-/assets/screenshots/social-preview.jpg" />
+
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./assets/branding/mira-app-icon.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="preload" as="image" href="./assets/screenshots/hero-alpine-dusk.jpg" fetchpriority="high" />
+  <link rel="stylesheet" href="./styles.css" />
   <script src="./script.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header" id="top">
+  <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
+  <div class="cursor-ring" id="cursorRing" aria-hidden="true"></div>
+
+  <!-- Header -->
+  <header class="site-header" id="siteHeader">
     <div class="nav-shell">
       <a class="brand" href="#top" aria-label="MIRA Camera home">
-        <span class="brand-symbol" aria-hidden="true"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="15" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M20 5.5 25 15l9.5 5-9.5 5-5 9.5-5-9.5-9.5-5 9.5-5z" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="20" cy="20" r="4" fill="currentColor"/></svg></span>
-        <span class="brand-word">MIRA <span>Camera</span></span>
+        <span class="brand-mark">
+          <img src="./assets/branding/mira-app-icon.png" alt="MIRA Camera aperture emblem" width="36" height="36" />
+        </span>
+        <span class="brand-word">MIRA<span>Camera</span></span>
+        <span class="version-pill" data-release-version>v1.3.0</span>
       </a>
-      <button class="menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primary-nav"><span></span><span></span></button>
+
+      <button
+        class="menu-toggle"
+        type="button"
+        aria-label="Open navigation"
+        aria-expanded="false"
+        aria-controls="primary-nav"
+      >
+        <span></span>
+        <span></span>
+      </button>
+
       <nav class="primary-nav" id="primary-nav" aria-label="Main navigation">
-        <a href="#experience">Experience</a>
-        <a href="#features">Features</a>
-        <a href="#screenshots">App screens</a>
-        <a href="#photography">Photography</a>
-        <a href="#privacy">Privacy</a>
-        <a class="nav-github" href="https://github.com/exexevil/Mira-camera-" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+        <a href="#craft">Optics</a>
+        <a href="#darkroom">Darkroom</a>
+        <a href="#interface">Interface</a>
+        <a href="#monograph">Deep Dive</a>
+        <a href="#exhibition">Exhibition</a>
+        <a href="#audit">Privacy</a>
+        <a href="#faq">FAQ</a>
       </nav>
-      <a class="nav-cta" href="https://github.com/exexevil/Mira-camera-/actions/workflows/android-debug.yml" target="_blank" rel="noreferrer">Explore builds <span aria-hidden="true">↗</span></a>
+
+      <a
+        class="nav-download"
+        href="https://github.com/exexevil/Mira-camera-/releases/latest/download/MIRA-Camera-latest.apk"
+        download="MIRA-Camera-latest.apk"
+        data-apk-download
+      >
+        <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v12" />
+          <path d="m7 10 5 5 5-5" />
+          <path d="M5 20h14" />
+        </svg>
+        <span>Download APK</span>
+      </a>
     </div>
   </header>
 
   <main id="main">
-    <section class="hero" aria-labelledby="hero-title">
-      <img class="hero-image" src="./assets/screenshots/hero-alpine-dusk.jpg" alt="" fetchpriority="high">
-      <div class="hero-vignette"></div>
-      <div class="hero-topline"><span>THE ART OF EVERYDAY PHOTOGRAPHY</span><span>ANDROID · VERSION 1.3.0</span></div>
-      <div class="hero-content">
-        <div class="hero-copy reveal">
-          <p class="eyebrow eyebrow-light"><span class="eyebrow-line"></span> CAPTURE / REFINE / KEEP</p>
-          <h1 id="hero-title">A more considered<br>way to <em>capture.</em></h1>
-          <p class="hero-lede">A complete photography workspace, thoughtfully built for Android. Make the frame yours, shape the image, and keep everything close.</p>
+    <!-- Hero -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="hero-bg" aria-hidden="true">
+        <img src="./assets/screenshots/hero-alpine-dusk.jpg" alt="" fetchpriority="high" />
+      </div>
+      <div class="hero-vignette" aria-hidden="true"></div>
+      <div class="reticle" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+
+      <div class="shell hero-grid">
+        <div class="reveal">
+          <p class="eyebrow">Android Computational Photography &bull; Zero Cloud</p>
+          <h1 class="hero-title" id="hero-title">
+            Crafted for the<br />quiet <em>moment.</em>
+          </h1>
+          <p class="hero-lede">
+            A darkroom-inspired photography workspace built natively in Kotlin and Jetpack Compose.
+            Hardware-aware Pro optics, 100% on-device Smart AI, 28 film-inspired grades, a complete
+            Gallery, non-destructive editing, and offline PDF scanning.
+          </p>
+
           <div class="hero-actions">
-            <a class="button button-gold" href="https://github.com/exexevil/Mira-camera-/actions/workflows/android-debug.yml" target="_blank" rel="noreferrer">Explore Android builds <span aria-hidden="true">↗</span></a>
-            <a class="button button-glass" href="#experience">Discover MIRA <span aria-hidden="true">↓</span></a>
+            <a
+              class="btn btn-brass"
+              href="https://github.com/exexevil/Mira-camera-/releases/latest/download/MIRA-Camera-latest.apk"
+              download="MIRA-Camera-latest.apk"
+              data-apk-download
+            >
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12" />
+                <path d="m7 10 5 5 5-5" />
+                <path d="M5 20h14" />
+              </svg>
+              <span data-download-label>Download APK</span>
+              <span class="btn-submeta" data-release-size>Direct</span>
+            </a>
+
+            <a class="btn btn-ghost" href="#interface">
+              <span>Inspect Interface</span>
+              <span aria-hidden="true">↓</span>
+            </a>
           </div>
-          <div class="hero-notes"><span>ON-DEVICE AI</span><i></i><span>OFFLINE-FIRST</span><i></i><span>NO ACCOUNT</span></div>
-        </div>
-        <div class="hero-product reveal">
-          <div class="hero-product-note"><span>01</span><span>THE CAMERA, UP CLOSE</span></div>
-          <div class="hero-shot-frame">
-            <img src="./assets/screenshots/mira-camera-photo.png" alt="Genuine MIRA Camera photo-mode interface screenshot" width="720" height="1600">
+
+          <p class="download-status" id="downloadStatus">
+            <span class="dot-live" aria-hidden="true"></span>
+            <span data-release-note>Direct one-tap release APK &bull; Android 7.0+ (API 24+)</span>
+            <a href="https://github.com/exexevil/Mira-camera-/releases" target="_blank" rel="noreferrer">All releases ↗</a>
+          </p>
+
+          <div class="hero-meta-strip">
+            <span>ƒ/ CAMERAX 1.6.2</span>
+            <span>•</span>
+            <span>NO INTERNET PERMISSION</span>
+            <span>•</span>
+            <span>OFFLINE ML KIT</span>
           </div>
-          <div class="hero-shot-caption"><span>THE REAL INTERFACE</span><span>PHOTO MODE / 01</span></div>
+        </div>
+
+        <!-- Interactive Live Rangefinder Frame -->
+        <div class="hero-device-wrap reveal">
+          <div class="hero-device" id="heroDevice">
+            <div class="hero-device-inner">
+              <img
+                id="heroDeviceImg"
+                src="./assets/screenshots/mira-camera-photo.png"
+                alt="Genuine MIRA Camera Android photo mode interface"
+                width="720"
+                height="1600"
+              />
+            </div>
+            <span class="hero-device-badge" id="heroDeviceBadge">01 / PHOTO</span>
+          </div>
+
+          <div class="hero-mode-strip" role="group" aria-label="Switch live application screenshot">
+            <button
+              type="button"
+              class="hero-mode-btn"
+              data-screen="./assets/screenshots/mira-camera-photo.png"
+              data-alt="Genuine MIRA Camera Android photo mode interface"
+              data-badge="01 / PHOTO"
+              aria-pressed="true"
+            >Photo</button>
+            <button
+              type="button"
+              class="hero-mode-btn"
+              data-screen="./assets/screenshots/mira-camera-pro.png"
+              data-alt="Genuine MIRA Camera Pro manual controls interface"
+              data-badge="02 / PRO"
+              aria-pressed="false"
+            >Pro</button>
+            <button
+              type="button"
+              class="hero-mode-btn"
+              data-screen="./assets/screenshots/mira-camera-night.png"
+              data-alt="Genuine MIRA Camera Night low-light capture interface"
+              data-badge="03 / NIGHT"
+              aria-pressed="false"
+            >Night</button>
+            <button
+              type="button"
+              class="hero-mode-btn"
+              data-screen="./assets/screenshots/mira-camera-filters.png"
+              data-alt="Genuine MIRA Camera real-time filter carousel interface"
+              data-badge="04 / FILTERS"
+              aria-pressed="false"
+            >Filters</button>
+            <button
+              type="button"
+              class="hero-mode-btn"
+              data-screen="./assets/screenshots/mira-editor-ai.png"
+              data-alt="Genuine MIRA Camera non-destructive AI photo editor interface"
+              data-badge="05 / EDITOR"
+              aria-pressed="false"
+            >Editor</button>
+          </div>
+          <span class="hero-caption-note">Genuine unmodified Android UI captures</span>
         </div>
       </div>
-      <div class="hero-bottom"><span>MADE FOR THE MOMENTS WORTH NOTICING</span><a href="#experience">SCROLL TO EXPLORE <span aria-hidden="true">↓</span></a></div>
     </section>
 
-    <section class="signal-bar" aria-label="MIRA Camera overview">
-      <div><strong>28</strong><span>creative filter presets</span></div>
-      <div><strong>10</strong><span>filter collections</span></div>
-      <div><strong>On-device</strong><span>AI processing</span></div>
-      <div><strong>One place</strong><span>camera to documents</span></div>
-    </section>
-
-    <section class="intro-section section-pad" id="experience">
-      <div class="section-label reveal"><span>01 / THE EXPERIENCE</span><span>BUILT AROUND THE IMAGE</span></div>
-      <div class="intro-grid">
-        <div class="intro-heading reveal"><h2>More than<br>a <em>camera.</em></h2><p class="intro-index">A creative space for every step of the frame.</p></div>
-        <div class="intro-copy reveal"><p class="large-copy">MIRA brings capture, intelligent enhancement, editing and organisation into one considered experience.</p><p>Move from a thoughtful shot to a finished image without jumping between disconnected tools. Every part of the workspace is designed to feel like it belongs together.</p><a class="text-link" href="#features">Explore the experience <span aria-hidden="true">↗</span></a></div>
-      </div>
-      <div class="intro-image-wrap reveal">
-        <img src="./assets/screenshots/golden-meadow-fog.jpg" alt="Soft morning light falling across a quiet meadow with low drifting mist" loading="lazy">
-        <div class="image-note"><span>AN OPEN FRAME</span><span>ILLUSTRATIVE PHOTOGRAPHY</span></div>
-      </div>
-    </section>
-
-    <section class="feature-section section-pad" id="features">
-      <div class="section-label reveal"><span>02 / THE TOOLKIT</span><span>EVERYTHING IN ITS PLACE</span></div>
-      <div class="feature-heading reveal"><h2>Thoughtful tools.<br><em>Room to create.</em></h2><p>Professional controls when you need them. A quieter, more intuitive workflow when you do not.</p></div>
-      <div class="feature-grid">
-        <article class="feature-card feature-card-wide reveal">
-          <div class="feature-visual feature-visual-camera"><img src="./assets/screenshots/mira-camera-pro.png" alt="Genuine MIRA Camera Pro control panel screenshot" loading="lazy" width="720" height="1600"><span class="visual-index">01 / CAMERA</span></div>
-          <div class="feature-meta"><span>CAMERA ENGINE</span><span>01</span></div>
-          <h3>Take the frame<br>into your hands.</h3>
-          <p>Hardware-aware controls, focus tools, exposure information and flexible framing. Manual options are shown only where the device supports them.</p>
-          <a href="#screenshots" class="text-link">See camera screens <span aria-hidden="true">↗</span></a>
-        </article>
-        <article class="feature-card reveal">
-          <div class="feature-photo"><img src="./assets/screenshots/alpine-lake-autumn.jpg" alt="Mountain lake reflecting autumn-coloured trees and rugged peaks" loading="lazy"><span class="photo-tag">VISUAL STUDY / LANDSCAPE</span></div>
-          <div class="feature-meta"><span>CREATIVE FILTERS</span><span>02</span></div>
-          <h3>Find your<br>own colour.</h3>
-          <p>Explore 28 original filter presets across 10 categories, with adjustable intensity and a unified preview-to-export pipeline.</p>
-          <a href="#screenshots" class="text-link">Explore the filters <span aria-hidden="true">↗</span></a>
-        </article>
-        <article class="feature-card reveal">
-          <div class="feature-photo"><img src="./assets/screenshots/botanical-bloom.jpg" alt="Delicate cream botanical flowers against a deep, softly blurred background" loading="lazy"><span class="photo-tag">VISUAL STUDY / BOTANICAL</span></div>
-          <div class="feature-meta"><span>MIRA SMART AI</span><span>03</span></div>
-          <h3>Subtle intelligence.<br>On your device.</h3>
-          <p>On-device scene understanding and restrained enhancement tools, designed to keep your images and processing local.</p>
-          <a href="#screenshots" class="text-link">See the AI workbench <span aria-hidden="true">↗</span></a>
-        </article>
-        <article class="feature-card feature-card-wide feature-card-reverse reveal">
-          <div class="feature-visual feature-visual-editor"><img src="./assets/screenshots/mira-editor-ai.png" alt="Genuine MIRA Camera photo editor and AI workbench screenshot" loading="lazy" width="720" height="1600"><span class="visual-index">04 / EDITOR</span></div>
-          <div class="feature-meta"><span>PHOTO EDITOR</span><span>04</span></div>
-          <h3>Shape the image.<br>Keep the original.</h3>
-          <p>A non-destructive editing workflow with crop, light and colour controls, HSL, tone curves, effects, filters and original comparison.</p>
-          <a href="#screenshots" class="text-link">Explore the editor <span aria-hidden="true">↗</span></a>
-        </article>
-      </div>
-      <div class="supporting-features reveal">
-        <article><span class="support-icon">▦</span><div><span class="support-kicker">05 / GALLERY</span><h3>Your library, organised.</h3><p>Browse photos and videos, albums, favourites, recent edits and full-screen viewing with familiar gestures.</p></div><a href="#screenshots" aria-label="View gallery screenshots">↗</a></article>
-        <article><span class="support-icon">⌑</span><div><span class="support-kicker">06 / DOCUMENTS</span><h3>From paper to PDF.</h3><p>Scan pages, correct perspective, apply document filters, recognise Latin-script text and export multi-page PDFs.</p></div><a href="#privacy" aria-label="Learn about MIRA workflows">↗</a></article>
+    <!-- Engraved Optical Spec Rail -->
+    <section class="spec-rail" aria-label="Key technical specifications">
+      <div class="shell spec-rail-grid">
+        <div class="spec-cell">
+          <span class="spec-value" data-release-version-short>v1.3.0</span>
+          <span class="spec-key">Latest Release</span>
+        </div>
+        <div class="spec-cell">
+          <span class="spec-value">28</span>
+          <span class="spec-key">Optical Presets</span>
+        </div>
+        <div class="spec-cell">
+          <span class="spec-value">100%</span>
+          <span class="spec-key">On-Device Processing</span>
+        </div>
+        <div class="spec-cell">
+          <span class="spec-value">0</span>
+          <span class="spec-key">Cloud Uploads / Accounts</span>
+        </div>
+        <div class="spec-cell">
+          <span class="spec-value">API 24+</span>
+          <span class="spec-key">Android 7.0 – 14+</span>
+        </div>
       </div>
     </section>
 
-    <section class="screens-section section-pad" id="screenshots">
-      <div class="section-label reveal"><span>03 / INSIDE THE APP</span><span>GENUINE APPLICATION SCREENSHOTS</span></div>
-      <div class="screens-heading reveal"><h2>See the real<br><em>MIRA interface.</em></h2><p>Every screen below is an original application screenshot from the repository. Interfaces are shown as supplied, not recreated or retouched.</p></div>
-      <div class="screens-grid">
-        <figure class="screen-card screen-card-tall reveal"><div class="screen-image"><img src="./assets/screenshots/mira-camera-photo.png" alt="Actual MIRA Camera photo mode with live viewfinder and shutter controls" loading="lazy"></div><figcaption><span>01 / CAMERA</span><strong>Photo mode</strong></figcaption></figure>
-        <figure class="screen-card reveal"><div class="screen-image"><img src="./assets/screenshots/mira-camera-pro.png" alt="Actual MIRA Camera Pro panel with available manual camera settings" loading="lazy"></div><figcaption><span>02 / CONTROL</span><strong>Pro controls</strong></figcaption></figure>
-        <figure class="screen-card reveal"><div class="screen-image"><img src="./assets/screenshots/mira-camera-night.png" alt="Actual MIRA Camera night photography interface" loading="lazy"></div><figcaption><span>03 / LOW LIGHT</span><strong>Night mode</strong></figcaption></figure>
-        <figure class="screen-card reveal"><div class="screen-image"><img src="./assets/screenshots/mira-camera-filters.png" alt="Actual MIRA Camera filter selection interface" loading="lazy"></div><figcaption><span>04 / COLOUR</span><strong>Filter library</strong></figcaption></figure>
-        <figure class="screen-card reveal"><div class="screen-image"><img src="./assets/screenshots/mira-gallery-grid.png" alt="Actual MIRA Camera gallery grid with image thumbnails" loading="lazy"></div><figcaption><span>05 / LIBRARY</span><strong>Gallery grid</strong></figcaption></figure>
-        <figure class="screen-card reveal"><div class="screen-image"><img src="./assets/screenshots/mira-gallery-viewer.png" alt="Actual MIRA Camera full-screen media viewer" loading="lazy"></div><figcaption><span>06 / VIEWER</span><strong>Full-screen view</strong></figcaption></figure>
-        <figure class="screen-card screen-card-wide reveal"><div class="screen-image"><img src="./assets/screenshots/mira-editor-ai.png" alt="Actual MIRA Camera editor with on-device AI workbench" loading="lazy"></div><figcaption><span>07 / EDITING</span><strong>AI workbench</strong></figcaption></figure>
+    <!-- Hardware Craft & Lens Philosophy -->
+    <section class="section-pad" id="craft">
+      <div class="shell">
+        <div class="eng-label reveal">
+          <span>01 / Optical Philosophy</span>
+          <span>Hardware-Honest Architecture</span>
+        </div>
+
+        <div class="craft-layout">
+          <div class="craft-media reveal">
+            <img
+              src="./assets/screenshots/camera-lens-product.jpg"
+              alt="Macro studio photograph of a dark anodized camera lens with a brushed brass ring on dark volcanic rock"
+              width="1376"
+              height="768"
+              loading="lazy"
+            />
+            <div class="media-plaque">
+              <span>Optical Study / Anodized &amp; Brass</span>
+              <span>Illustrative Visual</span>
+            </div>
+          </div>
+
+          <div class="craft-copy reveal">
+            <p class="eyebrow">Engineered with restraint</p>
+            <h3>Pure optics.<br /><em>Zero pretense.</em></h3>
+            <p>
+              Great camera software respects both your hardware and your attention. MIRA inspects
+              real sensor characteristics at runtime via <code>HardwareCapabilityInspector</code> —
+              exposing manual controls, RAW/DNG, and vendor extensions strictly when your camera
+              HAL genuinely supports them.
+            </p>
+
+            <dl class="engraved-specs">
+              <div class="engraved-row">
+                <dt>Capture Engine</dt>
+                <dd>CameraX 1.6.2 + Camera2Interop with exact <code>ViewPort</code> framing &amp; raw JPEG copy when untouched.</dd>
+              </div>
+              <div class="engraved-row">
+                <dt>Smart AI</dt>
+                <dd>Bundled offline ML Kit scene recognition, bilateral skin evening, and Fast Guided Filter bokeh.</dd>
+              </div>
+              <div class="engraved-row">
+                <dt>Live Telemetry</dt>
+                <dd>ITU-R BT.601 RGB &bull; Y histogram, focus peaking, highlight zebras, and horizon level.</dd>
+              </div>
+              <div class="engraved-row">
+                <dt>Documents &amp; OCR</dt>
+                <dd>4-corner perspective warp, 7 ink-safe filters, PDF export/merge, and offline Latin OCR.</dd>
+              </div>
+              <div class="engraved-row">
+                <dt>Non-Destructive</dt>
+                <dd>Persistent Room edit recipes, 5-point Tone Curve, 8-band HSL, split toning &amp; undo/redo.</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
       </div>
-      <p class="authenticity-note"><span aria-hidden="true">✳</span> These are genuine app captures. Scenic images elsewhere on this page are illustrative photography and are not represented as MIRA Camera output.</p>
     </section>
 
-    <section class="photo-section section-pad" id="photography">
-      <div class="section-label reveal"><span>04 / THE PHOTOGRAPHY COLLECTION</span><span>ILLUSTRATIVE VISUALS</span></div>
-      <div class="photo-heading reveal"><h2>Light changes<br><em>everything.</em></h2><p>A visual collection of landscape, atmosphere, architecture and detail. These photographs set the creative mood for MIRA; they are not claimed as test shots or app output.</p></div>
-      <div class="photo-grid">
-        <figure class="photo-tile photo-tile-large reveal"><img src="./assets/screenshots/misty-mountain-valley.jpg" alt="A mist-filled mountain valley with layered distant ridges" loading="lazy"><figcaption><span>01 / LANDSCAPE</span><strong>Quiet altitude</strong></figcaption></figure>
-        <figure class="photo-tile reveal"><img src="./assets/screenshots/coastal-cliffs.jpg" alt="Coastal cliffs above open water" loading="lazy"><figcaption><span>02 / COAST</span><strong>Edge of the sea</strong></figcaption></figure>
-        <figure class="photo-tile reveal"><img src="./assets/screenshots/macro-fern-dew.jpg" alt="Macro view of a fern frond with fine dew drops" loading="lazy"><figcaption><span>03 / MACRO</span><strong>Small details</strong></figcaption></figure>
-        <figure class="photo-tile reveal"><img src="./assets/screenshots/forest-creek-autumn.jpg" alt="A woodland stream running through an autumn forest" loading="lazy"><figcaption><span>04 / NATURE</span><strong>Through the trees</strong></figcaption></figure>
-        <figure class="photo-tile photo-tile-large reveal"><img src="./assets/screenshots/blue-hour-skyline.jpg" alt="Modern city skyline in cool blue-hour light" loading="lazy"><figcaption><span>05 / CITY</span><strong>After the sun</strong></figcaption></figure>
-        <figure class="photo-tile reveal"><img src="./assets/screenshots/dramatic-waterfall.jpg" alt="A powerful waterfall descending through a green rocky gorge" loading="lazy"><figcaption><span>06 / WATER</span><strong>Moving stillness</strong></figcaption></figure>
-        <figure class="photo-tile reveal"><img src="./assets/screenshots/artisan-coffee-food.jpg" alt="Carefully composed artisan coffee and food still life" loading="lazy"><figcaption><span>07 / STILL LIFE</span><strong>Everyday rituals</strong></figcaption></figure>
-        <figure class="photo-tile reveal"><img src="./assets/screenshots/urban-night-rain.jpg" alt="A quiet city street after rain, illuminated by warm shop lights" loading="lazy"><figcaption><span>08 / NIGHT</span><strong>Reflections after dark</strong></figcaption></figure>
+    <!-- Interactive Grading Darkroom (Before/After Split Compare) -->
+    <section class="section-pad darkroom-section" id="darkroom">
+      <div class="shell">
+        <div class="eng-label reveal">
+          <span>02 / Color Darkroom</span>
+          <span>Interactive Tone &amp; Film Simulation</span>
+        </div>
+
+        <div class="section-header reveal">
+          <h2 class="display-title">Find your<br /><em>own colour.</em></h2>
+          <p>
+            Drag the brass shutter line across the frame to compare untouched tonality against
+            inspired optical grades. On Android 12+, MIRA applies unified ColorMatrix filters in
+            real time on the GPU.
+          </p>
+        </div>
+
+        <div class="darkroom-grid">
+          <div class="compare-frame reveal" id="compareFrame">
+            <img
+              id="compareBeforeImg"
+              class="compare-img"
+              src="./assets/screenshots/desert-dunes-sunset.jpg"
+              alt="Original ungraded desert sand dunes at sunset"
+              width="1200"
+              height="896"
+            />
+            <div class="compare-after-wrap" id="compareAfterWrap">
+              <img
+                id="compareAfterImg"
+                class="compare-img"
+                src="./assets/screenshots/desert-dunes-sunset.jpg"
+                alt="Color-graded preview of desert sand dunes at sunset"
+                width="1200"
+                height="896"
+              />
+            </div>
+            <span class="compare-pill compare-pill-left">Original</span>
+            <span class="compare-pill compare-pill-right" id="compareGradeLabel">Amber Cinema</span>
+            <div class="compare-line" id="compareLine" aria-hidden="true"></div>
+            <div class="compare-knob" id="compareKnob" aria-hidden="true">↔</div>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              value="50"
+              id="compareSlider"
+              class="compare-range"
+              aria-label="Compare original and color-graded preview"
+            />
+          </div>
+
+          <div class="darkroom-panel reveal">
+            <div>
+              <h3>28 Presets.<br />10 Collections.</h3>
+              <p>Select a tonal grade and scene below to inspect highlights, shadows, and warmth.</p>
+            </div>
+
+            <div class="preset-grid" role="group" aria-label="Color grading presets">
+              <button type="button" class="preset-btn" data-preset="amber" data-label="Amber Cinema" aria-pressed="true">
+                <strong>Amber Cinema</strong>
+                <span>Warm Tungsten</span>
+              </button>
+              <button type="button" class="preset-btn" data-preset="noir" data-label="Silver Noir" aria-pressed="false">
+                <strong>Silver Noir</strong>
+                <span>Rich Monochrome</span>
+              </button>
+              <button type="button" class="preset-btn" data-preset="cobalt" data-label="Cobalt Dusk" aria-pressed="false">
+                <strong>Cobalt Dusk</strong>
+                <span>Blue Hour Cool</span>
+              </button>
+              <button type="button" class="preset-btn" data-preset="film" data-label="Golden Film" aria-pressed="false">
+                <strong>Golden Film</strong>
+                <span>Classic Emulsion</span>
+              </button>
+              <button type="button" class="preset-btn" data-preset="nordic" data-label="Nordic Slate" aria-pressed="false">
+                <strong>Nordic Slate</strong>
+                <span>Muted Contrast</span>
+              </button>
+              <button type="button" class="preset-btn" data-preset="emerald" data-label="Quiet Forest" aria-pressed="false">
+                <strong>Quiet Forest</strong>
+                <span>Soft Organic</span>
+              </button>
+            </div>
+
+            <div>
+              <div class="scene-pills" role="group" aria-label="Darkroom preview scene">
+                <button
+                  type="button"
+                  class="pill-btn darkroom-scene-btn"
+                  data-src="./assets/screenshots/desert-dunes-sunset.jpg"
+                  data-alt="Golden desert sand dunes sweeping into deep blue twilight shadows"
+                  aria-pressed="true"
+                >Desert Dunes</button>
+                <button
+                  type="button"
+                  class="pill-btn darkroom-scene-btn"
+                  data-src="./assets/screenshots/hero-alpine-dusk.jpg"
+                  data-alt="Alpine peaks glowing orange above a mirror-calm glacial lake"
+                  aria-pressed="false"
+                >Alpine Dusk</button>
+                <button
+                  type="button"
+                  class="pill-btn darkroom-scene-btn"
+                  data-src="./assets/screenshots/golden-hour-street.jpg"
+                  data-alt="Sunlit cobblestone European alley framed by potted olive branches"
+                  aria-pressed="false"
+                >Golden Street</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="photo-footnote"><span>PHOTOGRAPHY MOODBOARD / 08 SELECTED FRAMES</span><span>ILLUSTRATIVE ONLY — NOT CAMERA TEST RESULTS</span></div>
     </section>
 
-    <section class="manifesto-section" id="privacy">
-      <div class="manifesto-image"><img src="./assets/screenshots/starry-night-valley.jpg" alt="A clear night sky filled with stars above a quiet mountain valley" loading="lazy"></div>
-      <div class="manifesto-overlay"></div>
-      <div class="manifesto-content section-pad reveal">
-        <p class="eyebrow eyebrow-light"><span class="eyebrow-line"></span> 05 / YOUR IMAGES STAY YOURS</p>
-        <h2>Private by design.<br><em>Local by default.</em></h2>
-        <p>MIRA's bundled AI workflows are designed to run on-device. There is no account to create and no photo library that needs to be uploaded to a cloud service for the core camera experience.</p>
-        <div class="privacy-points"><span><b>01</b> No account requirement</span><span><b>02</b> On-device AI models</span><span><b>03</b> Optional location metadata</span></div>
-        <a class="button button-gold" href="https://github.com/exexevil/Mira-camera-#privacy-and-compatibility" target="_blank" rel="noreferrer">Read the privacy notes <span aria-hidden="true">↗</span></a>
+    <!-- Authentic Application Interface Gallery -->
+    <section class="section-pad" id="interface">
+      <div class="shell">
+        <div class="eng-label reveal">
+          <span>03 / Inside The App</span>
+          <span>7 Genuine Unmodified Captures</span>
+        </div>
+
+        <div class="section-header reveal">
+          <h2 class="display-title">See the real<br /><em>MIRA interface.</em></h2>
+          <p>
+            Every screen below is an original, unmodified Android application screenshot from the
+            repository. Click any bezel to open the full-resolution darkroom inspector.
+          </p>
+        </div>
+
+        <div class="screens-grid">
+          <figure class="screen-card reveal" tabindex="0" data-lightbox-group="app" data-title="Photo Mode" data-kicker="01 / Authentic UI Capture">
+            <div class="screen-bezel">
+              <img src="./assets/screenshots/mira-camera-photo.png" alt="Genuine MIRA Camera photo mode viewfinder with AI auto pill and zoom selector" width="720" height="1600" loading="lazy" />
+            </div>
+            <figcaption><span>01 / Camera</span><strong>Photo Mode</strong></figcaption>
+          </figure>
+
+          <figure class="screen-card reveal" tabindex="0" data-lightbox-group="app" data-title="Pro Controls" data-kicker="02 / Authentic UI Capture">
+            <div class="screen-bezel">
+              <img src="./assets/screenshots/mira-camera-pro.png" alt="Genuine MIRA Camera Pro manual controls drawer with EV slider, ISO, shutter, and white balance" width="720" height="1600" loading="lazy" />
+            </div>
+            <figcaption><span>02 / Control</span><strong>Pro Drawer</strong></figcaption>
+          </figure>
+
+          <figure class="screen-card reveal" tabindex="0" data-lightbox-group="app" data-title="Night Mode" data-kicker="03 / Authentic UI Capture">
+            <div class="screen-bezel">
+              <img src="./assets/screenshots/mira-camera-night.png" alt="Genuine MIRA Camera Night AI low-light capture interface" width="720" height="1600" loading="lazy" />
+            </div>
+            <figcaption><span>03 / Low Light</span><strong>Night Mode</strong></figcaption>
+          </figure>
+
+          <figure class="screen-card reveal" tabindex="0" data-lightbox-group="app" data-title="Filter Carousel" data-kicker="04 / Authentic UI Capture">
+            <div class="screen-bezel">
+              <img src="./assets/screenshots/mira-camera-filters.png" alt="Genuine MIRA Camera live filter carousel displaying thumbnail previews" width="720" height="1600" loading="lazy" />
+            </div>
+            <figcaption><span>04 / Colour</span><strong>Filter Strip</strong></figcaption>
+          </figure>
+
+          <figure class="screen-card reveal" tabindex="0" data-lightbox-group="app" data-title="MIRA Gallery" data-kicker="05 / Authentic UI Capture">
+            <div class="screen-bezel">
+              <img src="./assets/screenshots/mira-gallery-grid.png" alt="Genuine MIRA Camera gallery timeline grid showing tabs including Documents and Albums" width="720" height="1600" loading="lazy" />
+            </div>
+            <figcaption><span>05 / Library</span><strong>Gallery Grid</strong></figcaption>
+          </figure>
+
+          <figure class="screen-card reveal" tabindex="0" data-lightbox-group="app" data-title="Full-Screen Viewer" data-kicker="06 / Authentic UI Capture">
+            <div class="screen-bezel">
+              <img src="./assets/screenshots/mira-gallery-viewer.png" alt="Genuine MIRA Camera full-screen media viewer with info, favourite, edit, and share controls" width="720" height="1600" loading="lazy" />
+            </div>
+            <figcaption><span>06 / Viewer</span><strong>Media Viewer</strong></figcaption>
+          </figure>
+
+          <figure class="screen-card screen-card-wide reveal" tabindex="0" data-lightbox-group="app" data-title="AI Editor Workbench" data-kicker="07 / Authentic UI Capture">
+            <div class="screen-bezel">
+              <img src="./assets/screenshots/mira-editor-ai.png" alt="Genuine MIRA Camera non-destructive photo editor showing offline AI workbench and blur controls" width="720" height="1600" loading="lazy" />
+            </div>
+            <figcaption><span>07 / Editing Studio</span><strong>AI Workbench</strong></figcaption>
+          </figure>
+        </div>
+
+        <div class="authenticity-bar reveal" role="note">
+          <b>AUTHENTICITY</b>
+          <span>
+            These 7 screenshots show the genuine MIRA Camera application UI without redesign or
+            mockups. Scenic photographs in the Exhibition Gallery below are clearly separated
+            illustrative visuals created to set the photographic atmosphere.
+          </span>
+        </div>
       </div>
     </section>
 
-    <section class="final-cta section-pad">
-      <div class="cta-mark" aria-hidden="true">M</div>
-      <p class="eyebrow reveal">THE NEXT FRAME IS YOURS</p>
-      <h2 class="reveal">Make room for<br><em>the moment.</em></h2>
-      <p class="cta-copy reveal">Explore the source, follow development, or download a debug build from GitHub Actions.</p>
-      <div class="cta-actions reveal">
-        <a class="button button-dark" href="https://github.com/exexevil/Mira-camera-/actions/workflows/android-debug.yml" target="_blank" rel="noreferrer">Explore Android builds <span aria-hidden="true">↗</span></a>
-        <a class="button button-outline" href="https://github.com/exexevil/Mira-camera-/releases" target="_blank" rel="noreferrer">GitHub releases <span aria-hidden="true">↗</span></a>
+    <!-- Exhibition Fine-Art Photography Wall (Illustrative Collection) -->
+    <section class="section-pad gallery-section" id="exhibition">
+      <div class="shell">
+        <div class="eng-label reveal">
+          <span>04 / Visual Exhibition</span>
+          <span>Illustrative Moodboard — Not App Output</span>
+        </div>
+
+        <div class="section-header reveal">
+          <h2 class="display-title">Light changes<br /><em>everything.</em></h2>
+          <p>
+            A curated fine-art gallery spanning high-altitude twilight, coastal storms, nocturnal
+            streets, architecture, and macro form. Click any photograph for blackout inspection.
+          </p>
+        </div>
+
+        <div class="gallery-toolbar reveal">
+          <div class="filter-pills" role="group" aria-label="Filter exhibition gallery">
+            <button type="button" class="pill-btn ex-filter-btn is-active" data-cat="all" aria-pressed="true">All (12)</button>
+            <button type="button" class="pill-btn ex-filter-btn" data-cat="landscape" aria-pressed="false">Landscape</button>
+            <button type="button" class="pill-btn ex-filter-btn" data-cat="coastal" aria-pressed="false">Coastal</button>
+            <button type="button" class="pill-btn ex-filter-btn" data-cat="night" aria-pressed="false">Night &amp; Urban</button>
+            <button type="button" class="pill-btn ex-filter-btn" data-cat="form" aria-pressed="false">Form &amp; Detail</button>
+          </div>
+          <span class="gallery-disclosure">Illustrative visuals &bull; Use ← / → in viewer</span>
+        </div>
+
+        <div class="exhibition-grid">
+          <figure class="ex-tile span-7 tall reveal" tabindex="0" data-cat="night" data-lightbox-group="exhibition" data-title="Starry Basin" data-kicker="Night Sky • Illustrative Visual">
+            <img src="./assets/screenshots/starry-night-valley.jpg" alt="Milky Way arch stretching across a still mountain lake and dark evergreen forest" loading="lazy" />
+            <figcaption><div><span class="ex-kicker">01 / Night Sky</span><strong>Starry Basin</strong></div><span class="ex-ratio">16:9</span></figcaption>
+          </figure>
+
+          <figure class="ex-tile span-5 reveal" tabindex="0" data-cat="landscape" data-lightbox-group="exhibition" data-title="Dunes at Dusk" data-kicker="Landscape • Illustrative Visual">
+            <img src="./assets/screenshots/desert-dunes-sunset.jpg" alt="Sculpted golden desert sand dune ridge separating warm sunlight from indigo shadow" loading="lazy" />
+            <figcaption><div><span class="ex-kicker">02 / Landscape</span><strong>Dunes at Dusk</strong></div><span class="ex-ratio">4:3</span></figcaption>
+          </figure>
+
+          <figure class="ex-tile span-5 reveal" tabindex="0" data-cat="form" data-lightbox-group="exhibition" data-title="Quiet Architecture" data-kicker="Form • Illustrative Visual">
+            <img src="./assets/screenshots/minimal-architecture.jpg" alt="Minimalist sunlit architectural planes and deep geometric shadows" loading="lazy" />
+            <figcaption><div><span class="ex-kicker">03 / Form</span><strong>Quiet Architecture</strong></div><span class="ex-ratio">3:4</span></figcaption>
+          </figure>
+
+          <figure class="ex-tile span-4 reveal" tabindex="0" data-cat="coastal" data-lightbox-group="exhibition" data-title="Breaking Storm" data-kicker="Coastal • Illustrative Visual">
+            <img src="./assets/screenshots/stormy-sea-horizon.jpg" alt="Golden sunbeams piercing dark storm clouds over crashing coastal surf" loading="lazy" />
+            <figcaption><div><span class="ex-kicker">04 / Coastal</span><strong>Breaking Storm</strong></div><span class="ex-ratio">16:9</span></figcaption>
+          </figure>
+
+          <figure class="ex-tile span-4 reveal" tabindex="0" data-cat="landscape" data-lightbox-group="exhibition" data-title="Cathedral Forest" data-kicker="Nature • Illustrative Visual">
+            <img src="./assets/screenshots/misty-forest.jpg" alt="Golden morning sunbeams shining through mist in a lush mossy redwood forest" loading="lazy" />
+            <figcaption><div><span class="ex-kicker">05 / Nature</span><strong>Cathedral Forest</strong></div><span class="ex-ratio">4:3</span></figcaption>
+          </figure>
+
+          <figure class="ex-tile span-4 reveal" tabindex="0" data-cat="form" data-lightbox-group="exhibition" data-title="Fern & Morning Dew" data-kicker="Macro • Illustrative Visual">
+            <img src="./assets/screenshots/macro-fern-dew.jpg" alt="Macro study of tightly curled fern frond coated in glistening dewdrops" loading="lazy" />
+            <figcaption><div><span class="ex-kicker">06 / Macro</span><strong>Fern &amp; Dew</strong></div><span class="ex-ratio">1:1</span></figcaption>
+          </figure>
+
+          <figure class="ex-tile span-4 tall reveal" tabindex="0" data-cat="night" data-lightbox-group="exhibition" data-title="Lantern Rain" data-kicker="Urban Night • Illustrative Visual">
+            <img src="./assets/screenshots/urban-night-rain.jpg" alt="Rain-wet lantern alley at night reflecting warm amber and cool cyan light" loading="lazy" />
+            <figcaption><div><span class="ex-kicker">07 / Urban Night</span><strong>Lantern Rain</strong></div><span class="ex-ratio">3:4</span></figcaption>
+          </figure>
+
+          <figure class="ex-tile span-8 reveal" tabindex="0" data-cat="coastal" data-lightbox-group="exhibition" data-title="Shoreline Amber" data-kicker="Coastal • Illustrative Visual">
+            <img src="./assets/screenshots/tropical-beach-sunset.jpg" alt="Calm sunset shoreline reflecting glowing orange clouds across wet sand" loading="lazy" />
+            <figcaption><div><span class="ex-kicker">08 / Coastal</span><strong>Shoreline Amber</strong></div><span class="ex-ratio">4:3</span></figcaption>
+          </figure>
+
+          <figure class="ex-tile span-4 reveal" tabindex="0" data-cat="night" data-lightbox-group="exhibition" data-title="Blue Hour Skyline" data-kicker="City • Illustrative Visual">
+            <img src="./assets/screenshots/blue-hour-skyline.jpg" alt="Modern waterfront city skyline gleaming in deep blue-hour twilight" loading="lazy" />
+            <figcaption><div><span class="ex-kicker">09 / City</span><strong>Blue Hour Skyline</strong></div><span class="ex-ratio">16:9</span></figcaption>
+          </figure>
+
+          <figure class="ex-tile span-4 reveal" tabindex="0" data-cat="landscape" data-lightbox-group="exhibition" data-title="Autumn Reflection" data-kicker="Landscape • Illustrative Visual">
+            <img src="./assets/screenshots/alpine-lake-autumn.jpg" alt="Crystal mountain lake mirroring snow-dusted peaks and golden autumn larches" loading="lazy" />
+            <figcaption><div><span class="ex-kicker">10 / Landscape</span><strong>Autumn Reflection</strong></div><span class="ex-ratio">1:1</span></figcaption>
+          </figure>
+
+          <figure class="ex-tile span-6 reveal" tabindex="0" data-cat="coastal" data-lightbox-group="exhibition" data-title="Basalt Sea Cliffs" data-kicker="Coastal • Illustrative Visual">
+            <img src="./assets/screenshots/coastal-cliffs.jpg" alt="Rugged coastal cliffs meeting white ocean breakers at sunset" loading="lazy" />
+            <figcaption><div><span class="ex-kicker">11 / Coastal</span><strong>Basalt Sea Cliffs</strong></div><span class="ex-ratio">16:9</span></figcaption>
+          </figure>
+
+          <figure class="ex-tile span-6 reveal" tabindex="0" data-cat="form" data-lightbox-group="exhibition" data-title="Botanical Stillness" data-kicker="Still Life • Illustrative Visual">
+            <img src="./assets/screenshots/botanical-bloom.jpg" alt="Delicate cream wildflower blossoms resting against a deep matte backdrop" loading="lazy" />
+            <figcaption><div><span class="ex-kicker">12 / Still Life</span><strong>Botanical Stillness</strong></div><span class="ex-ratio">4:3</span></figcaption>
+          </figure>
+        </div>
       </div>
-      <p class="cta-note">Debug APKs are published as workflow artifacts; check the latest successful run for the current build.</p>
     </section>
 
-    <section class="faq-section section-pad">
-      <div class="section-label reveal"><span>06 / GOOD TO KNOW</span><span>BEFORE YOU EXPLORE</span></div>
-      <div class="faq-layout">
-        <h2 class="reveal">A few useful<br><em>details.</em></h2>
+    <!-- Complete Engineering Monograph (Long-Form Deep Dive) -->
+    <section class="section-pad monograph-section" id="monograph">
+      <div class="shell">
+        <div class="eng-label reveal">
+          <span>05 / Engineering Monograph</span>
+          <span>Every Subsystem Explained</span>
+        </div>
+
+        <div class="section-header reveal">
+          <h2 class="display-title">Built to be read,<br /><em>understood &amp; trusted.</em></h2>
+          <p>
+            Beyond surface aesthetics, MIRA Camera is engineered around explicit hardware
+            contracts, bounded memory budgets, pure-Kotlin image mathematics, and complete
+            transparency about what happens to every frame you take.
+          </p>
+        </div>
+
+        <nav class="chapter-jump reveal" aria-label="Monograph chapters">
+          <a href="#ch-camera">01 Camera Engine</a>
+          <a href="#ch-ai">02 Smart AI Pipeline</a>
+          <a href="#ch-filters">03 28-Preset Catalog</a>
+          <a href="#ch-gallery">04 Gallery &amp; Editor</a>
+          <a href="#ch-docs">05 Document &amp; PDF Suite</a>
+          <a href="#ch-core">06 Thermal &amp; Memory Core</a>
+        </nav>
+
+        <div class="chapters-grid">
+          <!-- Chapter 01: Camera Engine -->
+          <article class="chapter-card reveal" id="ch-camera">
+            <div class="chapter-index">
+              <span>Chapter 01 / Capture</span>
+              <span>CameraX 1.6.2 + Camera2Interop</span>
+            </div>
+            <h3>A viewfinder that tells <em>the truth.</em></h3>
+            <p>
+              Most mobile cameras crop arbitrarily or stretch preview overlays outside the active
+              sensor frame. MIRA binds every use case through a synchronized
+              <code>UseCaseGroup</code> and <code>ViewPort</code> so what you see inside the pure
+              OLED <code>#000000</code> letterbox is exactly what gets saved to disk.
+            </p>
+            <ul class="chapter-list">
+              <li><strong>Aspect-Locked Framing:</strong> Switch cleanly between <code>4:3</code>, <code>16:9</code>, <code>1:1</code>, and sensor-native <code>Full</code>. Grids, focus peaking, zebras, horizon level, face boxes, and the focus reticle are clipped strictly inside the preview bounds.</li>
+              <li><strong>Hardware-Gated Pro Controls:</strong> Floating glass drawer exposes ISO, shutter speed, exposure compensation (EV), white balance presets, manual focus distance, AE/AF lock, and supported formats (<code>JPEG</code>, <code>PNG</code>, <code>HEIF</code>, <code>RAW+JPEG</code>) queried live from <code>CameraCharacteristics</code>.</li>
+              <li><strong>Genuine ITU-R BT.601 Telemetry:</strong> Real-time RGB &bull; Y histogram parsed directly from integer <code>YUV_420_888</code> buffers — avoiding shifted color channels and wasteful bitmap allocations — paired with focus peaking and highlight zebra clipping warnings.</li>
+              <li><strong>Offline Face Tracking:</strong> Bundled ML Kit Face Detection (<code>16.1.7</code>) throttled at ~110 ms maps coordinates through <code>CoordinateMapper</code> (handling cropRect, rotation, front-camera mirroring, and <code>FILL_CENTER</code> scaling) and smooths outlines with adaptive EMA damping.</li>
+              <li><strong>Full Original Quality:</strong> Defaults to <code>jpegQuality = 100</code> and <code>HIGHEST_AVAILABLE_STRATEGY</code>. Untouched <code>Original</code> shots bypass recompression by copying camera-written JPEG bytes directly, preserving verified EXIF timestamps and UTC timezone offsets.</li>
+            </ul>
+          </article>
+
+          <!-- Chapter 02: Thermal, Memory & Diagnostics -->
+          <article class="chapter-card reveal" id="ch-core">
+            <div class="chapter-index">
+              <span>Chapter 02 / Reliability</span>
+              <span>Entry &amp; Mid-Range Friendly</span>
+            </div>
+            <h3>Fast on flagships.<br /><em>Calm on 3 GB RAM.</em></h3>
+            <p>
+              Designed targeting Android 7.0+ (API 24+) and mindful of everyday Android 13 phones
+              like the realme C31, MIRA actively manages heat, memory pressure, and background
+              concurrency instead of relying on oversized heap flags.
+            </p>
+            <ul class="chapter-list">
+              <li><strong>Honest Runtime Inspection:</strong> <code>HardwareCapabilityInspector</code> reports ABI, CPU cores, RAM/heap budget, and GLES/Vulkan flags without guessing chipset marketing names or fake NPU claims.</li>
+              <li><strong>Thermal Headroom Awareness:</strong> API 29+ thermal listeners and API 30+ rate-limited <code>getThermalHeadroom</code> polling (<code>≥ 3.5s</code>, official <code>0.0 = cool</code> to <code>1.0 = limit</code> semantics) cooperate with Battery Saver to keep long shoots stable.</li>
+              <li><strong>Bounded Memory Footprint:</strong> <code>android:largeHeap</code> is deliberately omitted. Coil is capped to <code>18%</code> heap memory cache and <code>64 MB</code> disk cache, responding immediately to <code>onTrimMemory</code> pressure events.</li>
+              <li><strong>Priority Task Scheduler:</strong> The bounded P0–P4 <code>AIScheduler</code> protects critical shutter saves (<code>P0</code>) from heavy background AI (<code>P3</code>) and PDF/export jobs (<code>P4</code>), always rethrowing <code>CancellationException</code>.</li>
+              <li><strong>11-Category Settings &amp; Local Diagnostics:</strong> Persistent <code>DataStore Preferences</code> plus a local-only <code>CrashDiagnostics</code> ring buffer and API 30+ <code>ApplicationExitInfo</code> inspector — zero remote crash trackers.</li>
+            </ul>
+          </article>
+
+          <!-- Chapter 03: MIRA Smart AI (Full Width with Pipeline Strip) -->
+          <article class="chapter-card chapter-card-full reveal" id="ch-ai">
+            <div class="chapter-index">
+              <span>Chapter 03 / Computational Photography</span>
+              <span>MIRA Smart AI &bull; 100% On-Device</span>
+            </div>
+            <h3>Restrained intelligence.<br /><em>Never waiting on the cloud.</em></h3>
+            <p>
+              MIRA Smart AI combines <strong>four bundled offline ML Kit models</strong> (Face Detection
+              <code>16.1.7</code>, Selfie Segmentation <code>16.0.0-beta6</code>, Image Labeling
+              <code>17.0.9</code>, and Object Detection <code>17.0.2</code>) with pure-Kotlin image
+              analysis math. Zero internet requests, zero biometric identity matching, zero facial
+              shape warping, and zero Play Services dynamic downloads.
+            </p>
+
+            <div class="pipeline-strip">
+              <div class="pipeline-step">
+                <b>P0 / INSTANT</b>
+                <strong>Save Original First</strong>
+                <span>Shutter never blocks. Untouched <code>MIRA_*.jpg</code> writes directly to MediaStore with verified EXIF timestamps.</span>
+              </div>
+              <div class="pipeline-step">
+                <b>P3 / CLASSIFY</b>
+                <strong>Hybrid Scene Analysis</strong>
+                <span>Fuses labels, face count, object bounds &amp; photometric stats across 10 scene archetypes (Portrait, Group, Pet, Nature, Architecture, Food, Product, Indoor, Night, General).</span>
+              </div>
+              <div class="pipeline-step">
+                <b>P3 / REFINE</b>
+                <strong>Guided &amp; Bilateral Math</strong>
+                <span>Edge-preserving bilateral skin evening (eye/brow/lip masked) + <code>O(W·H)</code> Fast Guided Filter bokeh. Skips landscapes &amp; low-confidence masks automatically.</span>
+              </div>
+              <div class="pipeline-step">
+                <b>OUTPUT / SAFE</b>
+                <strong>Enhanced Copy Alongside</strong>
+                <span>Saves <code>MIRA_AI_*.jpg</code> beside the original using memory-bounded horizontal strips (<code>applyFullResStripsSync</code>) to retain exact native resolution.</span>
+              </div>
+            </div>
+
+            <ul class="chapter-list">
+              <li><strong>Natural Blemish Cleanup:</strong> Optional gentle cleanup respects a freckle/mole preservation slider and protects eyes, eyebrows, and lips from accidental smoothing.</li>
+              <li><strong>Responsible Subject Bokeh:</strong> Uses Selfie Segmentation strictly for human subjects and color-guided border matting for pets/objects — automatically skipped when background contrast is weak, on wide groups, or on architecture and landscapes.</li>
+              <li><strong>User Authority:</strong> Toggle between <code>Automatic</code>, <code>Natural</code>, <code>Subtle</code>, <code>Strong</code>, or <code>Off</code>, select <code>Fast</code>/<code>Balanced</code>/<code>High</code> quality, or enable battery-saving mode at any time.</li>
+            </ul>
+          </article>
+
+          <!-- Chapter 04: Complete 28-Preset Catalog Ledger (Full Width) -->
+          <article class="chapter-card chapter-card-full reveal" id="ch-filters">
+            <div class="chapter-index">
+              <span>Chapter 04 / Optical Color Science</span>
+              <span>Unified 28-Preset Catalog &bull; 10 Collections</span>
+            </div>
+            <h3>One ColorMatrix engine,<br /><em>from shutter to studio.</em></h3>
+            <p>
+              Every preset defined in <code>MiraFilterCatalog.kt</code> flows through the same
+              mathematical pipeline across live preview thumbnails, GPU <code>RenderEffect</code>
+              rendering on Android 12+, camera capture export, and the non-destructive editor —
+              complete with adjustable intensity, favourites, and custom user preset saving in Room.
+            </p>
+
+            <div class="catalog-grid">
+              <div class="catalog-cell">
+                <h4>01 · Natural (3)</h4>
+                <ul><li>Original</li><li>Alpine</li><li>Botanical</li></ul>
+                <p>True pass-through, mountain clarity &amp; clean foliage.</p>
+              </div>
+              <div class="catalog-cell">
+                <h4>02 · Warm (3)</h4>
+                <ul><li>Solstice</li><li>Sienna</li><li>Amber Mist</li></ul>
+                <p>Sunlit earth warmth &amp; smooth highlight roll-off.</p>
+              </div>
+              <div class="catalog-cell">
+                <h4>03 · Cool (3)</h4>
+                <ul><li>Fjord</li><li>Cobalt</li><li>Monsoon</li></ul>
+                <p>Nordic slate shadows &amp; crisp blue-hour atmosphere.</p>
+              </div>
+              <div class="catalog-cell">
+                <h4>04 · Film (3)</h4>
+                <ul><li>Kino 400</li><li>Verdant 200</li><li>Chroma 50</li></ul>
+                <p>Analog emulsion density &amp; balanced tonal punch.</p>
+              </div>
+              <div class="catalog-cell">
+                <h4>05 · Cinematic (3)</h4>
+                <ul><li>Teal &amp; Amber</li><li>Night Tokyo</li><li>Anamorphic</li></ul>
+                <p>Split warm-cool drama for dusk &amp; city light.</p>
+              </div>
+              <div class="catalog-cell">
+                <h4>06 · Vintage (3)</h4>
+                <ul><li>Instant 77</li><li>Heirloom</li><li>Lomo Dust</li></ul>
+                <p>Archival fade, lifted blacks &amp; nostalgic tint.</p>
+              </div>
+              <div class="catalog-cell">
+                <h4>07 · Soft (2)</h4>
+                <ul><li>Silk Haze</li><li>Cloud</li></ul>
+                <p>Airy diffused mid-tones &amp; gentle pastel lift.</p>
+              </div>
+              <div class="catalog-cell">
+                <h4>08 · B&amp;W (3)</h4>
+                <ul><li>Silver Halide</li><li>Noir</li><li>Graphite</li></ul>
+                <p>Chemical silver tones, deep blacks &amp; soft greys.</p>
+              </div>
+              <div class="catalog-cell">
+                <h4>09 · Portrait (2)</h4>
+                <ul><li>Lumière</li><li>Studio Raw</li></ul>
+                <p>Flattering skin warmth &amp; neutral clarity.</p>
+              </div>
+              <div class="catalog-cell">
+                <h4>10 · Artistic (3)</h4>
+                <ul><li>Prism</li><li>Bronze</li><li>Ruby IR</li></ul>
+                <p>Metallic sepia, bold shifts &amp; infrared reds.</p>
+              </div>
+            </div>
+          </article>
+
+          <!-- Chapter 05: Gallery & Non-Destructive Editor -->
+          <article class="chapter-card reveal" id="ch-gallery">
+            <div class="chapter-index">
+              <span>Chapter 05 / Library &amp; Studio</span>
+              <span>MediaStore + Room Recipes</span>
+            </div>
+            <h3>Organize &amp; grade<br /><em>without losing the original.</em></h3>
+            <p>
+              Your MediaStore timeline, full-screen viewer, and non-destructive editor share one
+              unified gesture grammar and Room-backed recipe history so every adjustment remains
+              completely reversible.
+            </p>
+            <ul class="chapter-list">
+              <li><strong>Gallery Timeline:</strong> Date-grouped (<code>Today</code>, <code>Yesterday</code>, month/year) with 8 tabs: <em>All, Photos, Videos, Documents, Albums, Favourites, Recent, Edited</em>. Grid &amp; Masonry toggle, pinch-to-resize (2–5 columns), search, sort &amp; batch selection.</li>
+              <li><strong>Viewer &amp; Video:</strong> URI-keyed <code>HorizontalPager</code>, pinch/double-tap zoom, pull-down dismiss, lifecycle-safe inline MP4 playback with scrub slider, <em>Original vs AI</em> badge, and verified EXIF sheet with conditional Maps launcher.</li>
+              <li><strong>Studio Grading Controls:</strong> Crop/rotate/flip/straighten (<code>1:1</code>, <code>4:3</code>, <code>3:2</code>, <code>16:9</code>, <code>4:5</code>), Light (Exposure through Blacks), <strong>8-band HSL</strong>, <strong>5-point smooth spline Tone Curve</strong>, Vignette, Grain, Clarity, Fade, Sharpening &amp; split toning.</li>
+              <li><strong>Safe Export:</strong> Full Undo/Redo stack, press-and-hold <em>Original</em> compare, custom preset saver, resolution/format/quality picker &amp; optional <strong>EXIF GPS stripping</strong> before sharing.</li>
+            </ul>
+          </article>
+
+          <!-- Chapter 06: Offline Document Scanner & PDF Suite -->
+          <article class="chapter-card reveal" id="ch-docs">
+            <div class="chapter-index">
+              <span>Chapter 06 / Documents &amp; OCR</span>
+              <span>Room v2 + PdfDocument / PdfRenderer</span>
+            </div>
+            <h3>Paper to crisp PDF,<br /><em>entirely offline.</em></h3>
+            <p>
+              Integrated straight inside <strong>Gallery → Documents</strong>, the scanner turns
+              skewed receipts, notes, and pages into archival multi-page PDFs saved under
+              <code>Documents/MIRA</code> — zero cloud scanning services required.
+            </p>
+            <ul class="chapter-list">
+              <li><strong>Live Capture &amp; Perspective Warp:</strong> Real-time page boundary quad overlay, stability-gated auto-capture, Photo Picker import, and manual 4-corner handles powered by <code>Matrix.setPolyToPoly</code>.</li>
+              <li><strong>7 Ink &amp; Handwriting-Safe Filters:</strong> Tuned to preserve ballpoint, pencil, and marker strokes without clipping faint ink.</li>
+              <li><strong>Complete PDF Suite:</strong> Multi-page <code>PdfDocument</code> export (<code>A4</code>, <code>Letter</code>, or <code>Fit Image</code>), native <code>PdfRenderer</code> viewer, single-page JPEG extraction, zero-permission SAF PDF merge, search, rename &amp; favourite.</li>
+              <li><strong>Latin-Script Offline OCR:</strong> Bundled ML Kit <code>text-recognition:16.0.1</code> extracts copyable text locally. <strong>Honest scope:</strong> Latin script only — Bengali OCR is not bundled.</li>
+            </ul>
+            <div class="doc-filter-chips" aria-label="Document scanner filter presets">
+              <span>Original</span>
+              <span>Auto Clean</span>
+              <span>Magic Color</span>
+              <span>B&amp;W Crisp</span>
+              <span>Grayscale</span>
+              <span>De-Shadow</span>
+              <span>Sharp Text</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Gestures & Permissions Audit -->
+    <section class="section-pad audit-section" id="audit">
+      <div class="shell">
+        <div class="eng-label reveal">
+          <span>06 / Reference &amp; Audit</span>
+          <span>Gestures &amp; Manifest Permissions</span>
+        </div>
+
+        <div class="section-header reveal">
+          <h2 class="display-title">Tactile control.<br /><em>Transparent access.</em></h2>
+          <p>
+            Every gesture is engineered to keep your eyes on the frame, and every Android permission
+            in <code>AndroidManifest.xml</code> is documented below with zero hidden network calls.
+          </p>
+        </div>
+
+        <div class="audit-stack">
+          <!-- Gesture Reference Table -->
+          <div class="table-card reveal">
+            <div class="table-head">
+              <h3>Finger-Following Gesture System</h3>
+              <span>Camera &bull; Gallery &bull; Editor</span>
+            </div>
+            <div class="table-scroll">
+              <table class="audit-table">
+                <thead>
+                  <tr>
+                    <th>Surface</th>
+                    <th>Gesture</th>
+                    <th>Resulting Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td>Camera</td><td>Pinch in / out</td><td>Continuous optical &amp; digital zoom</td></tr>
+                  <tr><td>Camera</td><td>Tap viewfinder</td><td>Spot focus &amp; exposure metering reticle</td></tr>
+                  <tr><td>Camera</td><td>Long-press viewfinder</td><td>Lock <strong>AE / AF</strong> exposure and focus distance</td></tr>
+                  <tr><td>Camera</td><td>Double-tap viewfinder</td><td>Reset zoom instantly to <code>1.0×</code></td></tr>
+                  <tr><td>Camera</td><td>Vertical drag (EV / Zoom rail)</td><td>Fine exposure compensation or tactile zoom glide</td></tr>
+                  <tr><td>Camera</td><td>Horizontal swipe</td><td>Cycle Photo / Video / Portrait / Night / HDR / Pro modes</td></tr>
+                  <tr><td>Camera</td><td>Hold shutter button</td><td>Continuous burst photo capture</td></tr>
+                  <tr><td>Camera</td><td>Swipe up on thumbnail</td><td>Open Gallery timeline directly</td></tr>
+                  <tr><td>Camera</td><td>Hardware volume keys</td><td>Configurable shutter trigger or zoom step</td></tr>
+                  <tr><td>Gallery</td><td>Pinch timeline grid</td><td>Resize between <code>2–5</code> columns dynamically</td></tr>
+                  <tr><td>Gallery</td><td>Swipe down in viewer</td><td>Smooth dismiss back to timeline grid</td></tr>
+                  <tr><td>Gallery</td><td>Long-press thumbnail</td><td>Enter batch multi-selection mode</td></tr>
+                  <tr><td>Editor</td><td>Pinch / pan &amp; double-tap</td><td>Inspect fine pixels &amp; reset canvas zoom</td></tr>
+                  <tr><td>Editor</td><td>Press &amp; hold canvas</td><td>Instant before/after <strong>Original</strong> comparison</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Permissions Audit Table -->
+          <div class="table-card reveal">
+            <div class="table-head">
+              <h3>Android Manifest Permission Audit</h3>
+              <span>Zero Internet Permission Declared</span>
+            </div>
+            <div class="table-scroll">
+              <table class="audit-table">
+                <thead>
+                  <tr>
+                    <th>Permission</th>
+                    <th>Scope / Trigger</th>
+                    <th>Exact Purpose</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>CAMERA</code></td><td>Runtime prompt</td><td>Live viewfinder, photo/video capture &amp; document scanner</td></tr>
+                  <tr><td><code>RECORD_AUDIO</code></td><td>Runtime (Video only)</td><td>Optional microphone track while recording video</td></tr>
+                  <tr><td><code>VIBRATE</code></td><td>Install-time</td><td>Subtle mechanical haptics on shutter &amp; Pro dials</td></tr>
+                  <tr><td><code>ACCESS_COARSE / FINE_LOCATION</code></td><td>Optional runtime (OFF default)</td><td>Foreground-only EXIF GPS coordinates when <em>Save Photo Location</em> is turned on — never background</td></tr>
+                  <tr><td><code>READ_MEDIA_IMAGES / VIDEO</code></td><td>Android 13+ scoped</td><td>Reading local gallery items alongside zero-permission Photo Picker</td></tr>
+                  <tr><td><code>READ_MEDIA_VISUAL_USER_SELECTED</code></td><td>Android 14+ partial</td><td>Supports selected-photos partial access grant cleanly</td></tr>
+                  <tr><td><code>READ / WRITE_EXTERNAL_STORAGE</code></td><td><code>maxSdkVersion="32"</code></td><td>Legacy media compatibility strictly for Android 7–12</td></tr>
+                  <tr><td><code>INTERNET</code></td><td><span class="status-absent">Not Declared</span></td><td>No cloud uploads, no analytics, no ads, no accounts, and no Play Services model downloads</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Release Chronicle Timeline -->
+    <section class="section-pad timeline-section" id="changelog">
+      <div class="shell">
+        <div class="eng-label reveal">
+          <span>07 / Release Chronicle</span>
+          <span>v1.0.0 → v1.3.0</span>
+        </div>
+
+        <div class="section-header reveal">
+          <h2 class="display-title">Iterated in<br /><em>plain sight.</em></h2>
+          <p>
+            Every major engineering milestone documented openly alongside honest device limitations
+            and verification boundaries.
+          </p>
+        </div>
+
+        <div class="timeline reveal">
+          <article class="timeline-entry">
+            <div class="timeline-ver"><strong>v1.3.0</strong><span>Document Suite &amp; Reliability Core</span></div>
+            <h3>Offline PDF Scanner, Thermal Headroom &amp; Full-Quality Pipeline</h3>
+            <p>
+              Added integrated CameraX document scanner with 4-corner <code>Matrix.setPolyToPoly</code>
+              perspective warp, 7 handwriting-safe filters, multi-page <code>PdfDocument</code> export,
+              native <code>PdfRenderer</code> viewer, PDF merge, Room v2 (<code>MIGRATION_1_2</code>),
+              and bundled offline Latin OCR. Introduced <code>HardwareCapabilityInspector</code>,
+              <code>ThermalAndMemoryMonitor</code>, P0–P4 <code>AIScheduler</code>, bounded Coil
+              cache, <code>jpegQuality = 100</code> raw JPEG pass-through,
+              <code>applyFullResStripsSync</code>, 11-category Settings with local crash diagnostics,
+              and direct one-tap Release APK downloading from this website.
+            </p>
+          </article>
+
+          <article class="timeline-entry">
+            <div class="timeline-ver"><strong>v1.2.0</strong><span>MIRA Smart AI</span></div>
+            <h3>100% On-Device Computational Photography Engine</h3>
+            <p>
+              Bundled offline ML Kit Selfie Segmentation, Image Labeling, and Object Detection with
+              pure-Kotlin <code>O(W·H)</code> Fast Guided Filter, bilateral skin evening, optional
+              eye/brow/lip-masked blemish cleanup, restrained scene enhancement engines, non-blocking
+              post-capture <code>MIRA_AI_*.jpg</code> worker, and the Editor AI Workbench tab.
+            </p>
+          </article>
+
+          <article class="timeline-entry">
+            <div class="timeline-ver"><strong>v1.1.0</strong><span>Optical Honesty &amp; Telemetry</span></div>
+            <h3>Offline Face Tracking, Exact ViewPort Framing &amp; Verified EXIF</h3>
+            <p>
+              Added real-time ML Kit face outlines with <code>CoordinateMapper</code> and adaptive
+              EMA smoothing, pure <code>#000000</code> letterboxed <code>UseCaseGroup</code> framing,
+              true ITU-R BT.601 integer RGB &bull; Y histogram, verified EXIF timestamps with UTC
+              offsets, and optional foreground-only GPS tagging with conditional Maps launch.
+            </p>
+          </article>
+
+          <article class="timeline-entry">
+            <div class="timeline-ver"><strong>v1.0.0</strong><span>Project Foundation</span></div>
+            <h3>CameraX 1.6.2, 28 Optical Filters, Gallery &amp; Non-Destructive Editor</h3>
+            <p>
+              Established the obsidian-and-brass Material 3 design system, custom adaptive aperture
+              icon, CameraX + Camera2Interop engine, 28-preset catalog, scoped MediaStore Gallery,
+              non-destructive Room-backed Photo Editor, and automated GitHub Actions CI pipeline.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Privacy Manifesto -->
+    <section class="manifesto section-pad" id="privacy">
+      <div class="manifesto-bg" aria-hidden="true">
+        <img src="./assets/screenshots/starry-night-valley.jpg" alt="" loading="lazy" />
+      </div>
+      <div class="manifesto-scrim" aria-hidden="true"></div>
+
+      <div class="shell manifesto-body reveal">
+        <p class="eyebrow">08 / Private by Architecture</p>
+        <h2 class="display-title">Your images<br /><em>stay yours.</em></h2>
+        <p>
+          Every photograph, face box, document scan, and edit recipe stays exclusively on your
+          device. No accounts to sign into, no analytics beacons, and no cloud uploads required to
+          shoot or enhance.
+        </p>
+
+        <div class="privacy-pillars">
+          <div class="privacy-item">
+            <span>01 / Network</span>
+            <strong>Zero internet permission</strong>
+          </div>
+          <div class="privacy-item">
+            <span>02 / Models</span>
+            <strong>Bundled offline ML Kit</strong>
+          </div>
+          <div class="privacy-item">
+            <span>03 / Metadata</span>
+            <strong>GPS tagging off by default</strong>
+          </div>
+        </div>
+
+        <a class="btn btn-ghost" href="https://github.com/exexevil/Mira-camera-" target="_blank" rel="noreferrer">
+          <span>Inspect Source on GitHub</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- Direct One-Tap APK Download Finale -->
+    <section class="section-pad download-finale" id="download">
+      <div class="shell reveal">
+        <div class="finale-seal">
+          <img src="./assets/branding/mira-app-icon.png" alt="MIRA Camera app icon" width="68" height="68" loading="lazy" />
+        </div>
+        <p class="eyebrow">Ready to Capture</p>
+        <h2 class="display-title">Make room for<br /><em>the moment.</em></h2>
+        <p class="finale-copy">
+          One tap begins downloading the latest release APK directly to your Android device — no
+          extra redirects, no login, and no ZIP extraction required.
+        </p>
+
+        <div class="finale-actions">
+          <a
+            class="btn btn-brass"
+            href="https://github.com/exexevil/Mira-camera-/releases/latest/download/MIRA-Camera-latest.apk"
+            download="MIRA-Camera-latest.apk"
+            data-apk-download
+          >
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12" />
+              <path d="m7 10 5 5 5-5" />
+              <path d="M5 20h14" />
+            </svg>
+            <span data-download-label>Download APK Now</span>
+            <span class="btn-submeta" data-release-size>Latest</span>
+          </a>
+
+          <a class="btn btn-ghost" href="https://github.com/exexevil/Mira-camera-/releases" target="_blank" rel="noreferrer">
+            <span>Release Notes &amp; Checksums</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+
+        <div class="release-meta-card">
+          <div>
+            <span>Version</span>
+            <strong data-release-meta-version>v1.3.0</strong>
+          </div>
+          <div>
+            <span>Package</span>
+            <strong data-release-meta-file>MIRA-Camera-latest.apk</strong>
+          </div>
+          <div>
+            <span>File Size</span>
+            <strong data-release-meta-size>Direct Release</strong>
+          </div>
+        </div>
+
+        <div class="install-steps">
+          <span><b>01</b>Tap Download APK</span>
+          <span><b>02</b>Allow unknown apps if prompted</span>
+          <span><b>03</b>Install &amp; start shooting</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Technical FAQ -->
+    <section class="section-pad faq-section" id="faq">
+      <div class="shell faq-grid">
+        <div class="reveal">
+          <p class="eyebrow">09 / Technical Notes</p>
+          <h2 class="display-title">A few useful<br /><em>details.</em></h2>
+        </div>
+
         <div class="faq-list reveal">
-          <details><summary>Which Android versions are supported?</summary><p>The project declares Android 7.0 (API 24) as its minimum SDK. Individual camera capabilities depend on the device and camera hardware.</p></details>
-          <details><summary>Are all Pro camera controls available on every phone?</summary><p>No. ISO, shutter speed, manual focus, vendor camera extensions and output formats depend on the device's camera HAL. Unsupported options are detected and unavailable controls are disabled.</p></details>
-          <details><summary>Does the document scanner include Bengali OCR?</summary><p>The bundled offline text-recognition model currently supports Latin script. Bengali OCR is not bundled.</p></details>
-          <details><summary>Are the photography showcase images actual MIRA Camera samples?</summary><p>No. They are illustrative photography used to establish the visual atmosphere. Only the clearly labelled app-screen gallery contains genuine MIRA application screenshots.</p></details>
+          <details>
+            <summary>How does one-tap APK downloading work?</summary>
+            <p>
+              Every Download button points straight to the latest published GitHub Release asset
+              (<code>MIRA-Camera-latest.apk</code>) and automatically queries GitHub&rsquo;s Releases
+              API on page load to display the newest version, filename, and exact file size. Tapping
+              starts your download immediately with zero extra pages, login prompts, or ZIP extraction.
+            </p>
+          </details>
+          <details>
+            <summary>Can I verify the APK checksum before installing?</summary>
+            <p>
+              Yes. Every GitHub Release attaches <code>BUILD_INFO.txt</code> containing the commit
+              SHA, branch, Actions run number, UTC timestamp, and full SHA-256 hash. Run
+              <code>sha256sum MIRA-Camera-latest.apk</code> to compare directly.
+            </p>
+          </details>
+          <details>
+            <summary>Which Android versions and phones are supported?</summary>
+            <p>
+              MIRA Camera declares Android 7.0 (API 24) as its minimum SDK and is engineered with
+              Android 8.0+ and mid-range/entry-level Android 13 devices (such as the realme C31) in
+              mind via bounded memory caches and thermal-aware scheduling.
+            </p>
+          </details>
+          <details>
+            <summary>Are all Pro camera controls available on every phone?</summary>
+            <p>
+              No. Manual ISO, shutter speed, manual focus distance, RAW/DNG, HEIF, and vendor
+              CameraX Extensions (<code>Portrait</code>, <code>Night</code>, <code>HDR</code>) depend
+              entirely on what your phone&rsquo;s camera HAL exposes. Unsupported options are detected
+              dynamically and disabled gracefully rather than simulated.
+            </p>
+          </details>
+          <details>
+            <summary>How do live GPU filters behave on Android 7–11?</summary>
+            <p>
+              Real-time GPU <code>RenderEffect</code> filter preview requires Android 12 (API 31+).
+              On API 24–30 devices, the viewfinder renders a lightweight tint preview while still
+              saving the exact full <code>ColorMatrix</code> filter output to your captured image.
+            </p>
+          </details>
+          <details>
+            <summary>Does MIRA Smart AI use cloud servers or multi-frame RAW stacking?</summary>
+            <p>
+              No. MIRA Smart AI runs 100% on-device using single-image computational photography and
+              bundled offline ML Kit models. There is zero cloud upload, zero internet permission,
+              zero biometric identity recognition, and zero generative AI image invention.
+            </p>
+          </details>
+          <details>
+            <summary>Does the offline document scanner include Bengali OCR?</summary>
+            <p>
+              No. The bundled offline ML Kit text-recognition model
+              (<code>text-recognition:16.0.1</code>) supports <strong>Latin script only</strong>.
+              Bengali OCR is not bundled in this version.
+            </p>
+          </details>
+          <details>
+            <summary>Does JPEG quality 100 eliminate compression loss?</summary>
+            <p>
+              JPEG is inherently lossy even at quality 100. Untouched <code>Original</code> captures
+              bypass re-encoding by copying camera-written JPEG bytes directly; filtered, cropped,
+              or AI-enhanced exports re-encode using JPEG quality 100 (or lossless <code>PNG</code>
+              when selected).
+            </p>
+          </details>
+          <details>
+            <summary>Which images are real app screenshots vs illustrative?</summary>
+            <p>
+              The 7 screens in <strong>Inside The App</strong> and the interactive hero handset are
+              genuine unmodified MIRA Camera captures. All scenic photographs in the Exhibition
+              Gallery, Color Darkroom, and optical study are illustrative visuals used strictly for
+              atmosphere — never claimed as camera output or test benchmarks.
+            </p>
+          </details>
+          <details>
+            <summary>Was MIRA Camera verified on physical hardware in CI?</summary>
+            <p>
+              No. Automated cloud verification executes Gradle APK compilation, JVM unit tests,
+              Robolectric tests, and Android Lint. Physical Android device validation (including
+              vendor HAL quirks and sustained thermals on devices like the realme C31) has not been
+              run inside this cloud build container.
+            </p>
+          </details>
         </div>
       </div>
     </section>
   </main>
 
   <footer class="site-footer">
-    <div class="footer-main">
-      <a class="brand brand-footer" href="#top"><span class="brand-symbol" aria-hidden="true"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="15" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M20 5.5 25 15l9.5 5-9.5 5-5 9.5-5-9.5-9.5-5 9.5-5z" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="20" cy="20" r="4" fill="currentColor"/></svg></span><span class="brand-word">MIRA <span>Camera</span></span></a>
-      <p>A considered photography workspace for Android.</p>
-      <div class="footer-links"><a href="https://github.com/exexevil/Mira-camera-" target="_blank" rel="noreferrer">Source ↗</a><a href="https://github.com/exexevil/Mira-camera-/actions" target="_blank" rel="noreferrer">Builds ↗</a><a href="https://github.com/exexevil/Mira-camera-/blob/main/CHANGELOG.md" target="_blank" rel="noreferrer">Changelog ↗</a><a href="https://github.com/exexevil/Mira-camera-/blob/main/docs/BUILD_AND_INSTALL.md" target="_blank" rel="noreferrer">Build guide ↗</a></div>
+    <div class="shell">
+      <div class="footer-top">
+        <div>
+          <a class="brand" href="#top">
+            <span class="brand-mark">
+              <img src="./assets/branding/mira-app-icon.png" alt="MIRA Camera icon" width="36" height="36" loading="lazy" />
+            </span>
+            <span class="brand-word">MIRA<span>Camera</span></span>
+          </a>
+          <p class="footer-tagline">Crafted for the quiet moment — offline by design.</p>
+        </div>
+
+        <div class="footer-links">
+          <a href="https://github.com/exexevil/Mira-camera-" target="_blank" rel="noreferrer">GitHub ↗</a>
+          <a href="https://github.com/exexevil/Mira-camera-/releases" target="_blank" rel="noreferrer">Releases ↗</a>
+          <a href="https://github.com/exexevil/Mira-camera-/actions" target="_blank" rel="noreferrer">Actions ↗</a>
+          <a href="./BUILD_AND_INSTALL.md">Build Guide</a>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>© <span id="current-year">2026</span> MIRA Camera / exexevil</span>
+        <span>Zero Cloud &bull; Zero Accounts</span>
+        <a href="#top">Back to top ↑</a>
+      </div>
     </div>
-    <div class="footer-bottom"><span>© <span id="current-year">2026</span> MIRA CAMERA / EXEXEVIL</span><span>CAPTURE WITH INTENTION.</span><a href="#top">BACK TO TOP ↑</a></div>
   </footer>
+
+  <!-- Full-Screen Blackout Lightbox -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="lightboxTitle">
+    <div class="lightbox-shell">
+      <div class="lightbox-stage">
+        <img id="lightboxImg" src="./assets/screenshots/hero-alpine-dusk.jpg" alt="" />
+      </div>
+      <div class="lightbox-bar">
+        <div>
+          <span class="lightbox-kicker" id="lightboxKicker">Visual Exhibition</span>
+          <div class="lightbox-title" id="lightboxTitle">MIRA Camera</div>
+        </div>
+        <div class="lightbox-controls">
+          <button type="button" class="lb-btn" id="lightboxPrev" aria-label="Previous image">← Prev</button>
+          <button type="button" class="lb-btn" id="lightboxNext" aria-label="Next image">Next →</button>
+          <button type="button" class="lb-btn" id="lightboxClose" aria-label="Close viewer">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

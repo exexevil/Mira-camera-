@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -133,6 +133,8 @@ jobs:
 
           mkdir -p dist
           cp "$APK_PATH" "dist/$APK_FILE"
+          cp "$APK_PATH" "dist/MIRA-Camera-latest.apk"
+          cp "$APK_PATH" "dist/MIRA-Camera-v${APP_VERSION}-debug.apk"
 
           cat > dist/BUILD_INFO.txt <<EOF
           Application Name: ${APP_NAME}
@@ -146,10 +148,13 @@ jobs:
           APK Size: ${APK_SIZE}
           APK SHA-256: ${APK_SHA256}
 
+          Direct Download (Latest Release):
+          https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/MIRA-Camera-latest.apk
+
           Installation Instructions:
-          1. Download and unzip the artifact "${ARTIFACT_NAME}" from GitHub Actions.
-          2. Transfer ${APK_FILE} to an Android 8.0+ device.
-          3. Tap the APK file and enable "Install unknown apps" for your browser or file manager if prompted.
+          1. Download MIRA-Camera-latest.apk directly from the website or latest GitHub Release.
+          2. Tap the APK file on an Android 7.0+ (API 24+) device.
+          3. Enable "Install unknown apps" for your browser or file manager if prompted.
           4. Tap Install, then launch MIRA Camera.
           EOF
 
@@ -170,6 +175,56 @@ jobs:
             dist/BUILD_INFO.txt
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish direct-download APK to GitHub Releases
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            RELEASE_TAG="${GITHUB_REF_NAME}"
+          else
+            RELEASE_TAG="v${APP_VERSION}"
+          fi
+          RELEASE_TITLE="MIRA Camera ${RELEASE_TAG}"
+          RELEASE_NOTES=$(cat <<EOF
+          ## MIRA Camera ${RELEASE_TAG} (Android APK)
+
+          Direct one-tap download for Android 7.0+ (API 24+):
+          - **Direct APK**: \`MIRA-Camera-latest.apk\` (${{ steps.stage_apk.outputs.apk_size }})
+          - **Versioned APK**: \`MIRA-Camera-v${APP_VERSION}-debug.apk\`
+          - **SHA-256**: \`${{ steps.stage_apk.outputs.apk_sha256 }}\`
+          - **Build Run**: #${GITHUB_RUN_NUMBER} (\`${GITHUB_SHA::8}\`)
+
+          ### Install
+          1. Tap **MIRA-Camera-latest.apk** below (or use the Download button on the website).
+          2. Open the downloaded APK on your Android device and allow *Install unknown apps* if prompted.
+          3. Tap **Install** and launch MIRA Camera.
+          EOF
+          )
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Updating existing release $RELEASE_TAG..."
+            gh release upload "$RELEASE_TAG" \
+              "dist/MIRA-Camera-latest.apk" \
+              "dist/MIRA-Camera-v${APP_VERSION}-debug.apk" \
+              "dist/BUILD_INFO.txt" \
+              --clobber
+            gh release edit "$RELEASE_TAG" \
+              --title "$RELEASE_TITLE" \
+              --notes "$RELEASE_NOTES" \
+              --latest
+          else
+            echo "Creating release $RELEASE_TAG..."
+            gh release create "$RELEASE_TAG" \
+              "dist/MIRA-Camera-latest.apk" \
+              "dist/MIRA-Camera-v${APP_VERSION}-debug.apk" \
+              "dist/BUILD_INFO.txt" \
+              --title "$RELEASE_TITLE" \
+              --notes "$RELEASE_NOTES" \
+              --latest
+          fi
 
       - name: Upload diagnostic reports on failure
         if: failure()
