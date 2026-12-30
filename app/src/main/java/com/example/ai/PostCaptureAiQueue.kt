@@ -5,11 +5,13 @@ import android.net.Uri
 import com.example.core.CrashDiagnostics
 import com.example.core.ImageExportHelper
 import com.example.core.ImageFormatOption
+import com.example.core.SettingsRepository
 import com.example.data.AiProcessingStatus
 import com.example.data.MediaRepository
 import com.example.data.MiraDatabase
 import com.example.data.PhotoVersionEntity
 import com.example.data.PhotoVersionType
+import com.example.photos.GooglePhotosUploadRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +20,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -224,6 +227,16 @@ object PostCaptureAiQueue {
                 )
             }
             onTaskCompleted?.invoke(req.captureId, info.summary, finalUri, req.autoUseAiAsFinal)
+
+            // Opt-in Google Photos auto-upload runs only AFTER AI completes so incomplete files are never uploaded.
+            enqueueAutoUploadAfterAi(
+                context = context,
+                captureId = req.captureId,
+                originalUri = req.originalUri,
+                aiUri = aiUri,
+                finalUri = finalUri,
+                fallbackMime = if (req.format == ImageFormatOption.PNG) "image/png" else "image/jpeg",
+            )
         } catch (ce: CancellationException) {
             dao.updateAiStatus(req.captureId, AiProcessingStatus.CANCELLED.name, "Cancelled")
             _snapshot.update { it.copy(activeCaptureId = null) }
@@ -236,6 +249,76 @@ object PostCaptureAiQueue {
                 it.copy(
                     activeCaptureId = null,
                     lastError = errMsg,
+                )
+            }
+            // Fall back to enqueueing the intact Original if user enabled auto-upload
+            enqueueAutoUploadAfterAi(
+                context = context,
+                captureId = req.captureId,
+                originalUri = req.originalUri,
+                aiUri = null,
+                finalUri = req.originalUri,
+                fallbackMime = if (req.format == ImageFormatOption.PNG) "image/png" else "image/jpeg",
+            )
+        }
+    }
+
+    private suspend fun enqueueAutoUploadAfterAi(
+        context: Context,
+        captureId: String,
+        originalUri: Uri,
+        aiUri: Uri?,
+        finalUri: Uri,
+        fallbackMime: String,
+    ) {
+        runCatching {
+            val settings = SettingsRepository(context).settingsFlow.first()
+            if (!settings.googlePhotosAutoUpload || !settings.googlePhotosAccountConnected) return
+            val uploadRepo = GooglePhotosUploadRepository.getInstance(context)
+
+            val primaryType = if (aiUri != null && finalUri == aiUri) {
+                PhotoVersionType.AI_EDITED
+            } else {
+                PhotoVersionType.ORIGINAL
+            }
+            val primaryReq = GooglePhotosUploadRepository.buildRequestFromUri(
+                context = context,
+                uri = finalUri,
+                fallbackMimeType = fallbackMime,
+                captureId = captureId,
+                versionType = primaryType,
+                userInitiated = false,
+            )
+            uploadRepo.enqueueNewCaptureIfEnabled(
+                context = context,
+                settings = settings,
+                uri = finalUri,
+                mimeType = primaryReq.mimeType,
+                displayName = primaryReq.displayName,
+                sizeBytes = primaryReq.sizeBytes,
+                captureId = captureId,
+                versionType = primaryType,
+            )
+
+            // If user opted in to "Also upload Original" and Final was AI_EDITED, enqueue Original too.
+            if (settings.googlePhotosAlsoUploadOriginal && finalUri != originalUri) {
+                val origReq = GooglePhotosUploadRepository.buildRequestFromUri(
+                    context = context,
+                    uri = originalUri,
+                    fallbackMimeType = fallbackMime,
+                    captureId = captureId,
+                    versionType = PhotoVersionType.ORIGINAL,
+                    userInitiated = false,
+                )
+                uploadRepo.enqueueNewCaptureIfEnabled(
+                    context = context,
+                    settings = settings,
+                    uri = originalUri,
+                    mimeType = origReq.mimeType,
+                    displayName = origReq.displayName,
+                    sizeBytes = origReq.sizeBytes,
+                    captureId = captureId,
+                    versionType = PhotoVersionType.ORIGINAL,
                 )
             }
         }

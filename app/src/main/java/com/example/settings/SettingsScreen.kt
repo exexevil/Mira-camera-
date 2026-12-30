@@ -79,7 +79,12 @@ fun SettingsScreen(
             SettingsCategory.FILTERS -> FilterSettingsScreen(settings, viewModel::update, backToHub)
             SettingsCategory.GESTURES -> GestureSettingsScreen(settings, viewModel::update, backToHub)
             SettingsCategory.PRIVACY -> PrivacySettingsScreen(settings, viewModel::update, backToHub)
-            SettingsCategory.STORAGE -> StorageSettingsScreen(settings, backToHub)
+            SettingsCategory.GOOGLE_PHOTOS -> GooglePhotosBackupSettingsScreen(settings, viewModel::update, backToHub)
+            SettingsCategory.STORAGE -> StorageSettingsScreen(
+                settings = settings,
+                onOpenGooglePhotos = { activeCategory = SettingsCategory.GOOGLE_PHOTOS },
+                onBack = backToHub,
+            )
             SettingsCategory.DIAGNOSTICS -> DiagnosticsSettingsScreen(backToHub)
         }
         return

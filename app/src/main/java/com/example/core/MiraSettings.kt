@@ -115,6 +115,13 @@ data class MiraSettings(
     val aiProcessingQuality: AIProcessingQuality = AIProcessingQuality.BALANCED,
     val aiBatterySaving: Boolean = false,
     val autoUseAiAsFinal: Boolean = true,
+    // Google Photos Direct Upload (consent & non-secret preferences only; NO tokens stored)
+    val googlePhotosAutoUpload: Boolean = false,
+    val googlePhotosUploadFinalOnly: Boolean = true,
+    val googlePhotosAlsoUploadOriginal: Boolean = false,
+    val googlePhotosWifiOnly: Boolean = true,
+    val googlePhotosChargingOnly: Boolean = false,
+    val googlePhotosAccountConnected: Boolean = false,
     // Favourites
     val favouriteFilterIds: Set<String> = setOf("film_portra", "cine_teal", "bw_silver", "warm_golden"),
 ) {
@@ -197,6 +204,12 @@ class SettingsRepository(private val context: Context) {
         val AI_QUALITY = stringPreferencesKey("ai_quality")
         val AI_BATTERY_SAVING = booleanPreferencesKey("ai_battery_saving")
         val AUTO_USE_AI_AS_FINAL = booleanPreferencesKey("auto_use_ai_as_final")
+        val GPHOTOS_AUTO_UPLOAD = booleanPreferencesKey("gphotos_auto_upload")
+        val GPHOTOS_UPLOAD_FINAL_ONLY = booleanPreferencesKey("gphotos_upload_final_only")
+        val GPHOTOS_ALSO_UPLOAD_ORIGINAL = booleanPreferencesKey("gphotos_also_upload_original")
+        val GPHOTOS_WIFI_ONLY = booleanPreferencesKey("gphotos_wifi_only")
+        val GPHOTOS_CHARGING_ONLY = booleanPreferencesKey("gphotos_charging_only")
+        val GPHOTOS_ACCOUNT_CONNECTED = booleanPreferencesKey("gphotos_account_connected")
         val FAVOURITE_FILTERS = stringSetPreferencesKey("favourite_filters")
     }
 
@@ -260,6 +273,12 @@ class SettingsRepository(private val context: Context) {
             p[Keys.AI_QUALITY] = updated.aiProcessingQuality.name
             p[Keys.AI_BATTERY_SAVING] = updated.aiBatterySaving
             p[Keys.AUTO_USE_AI_AS_FINAL] = updated.autoUseAiAsFinal
+            p[Keys.GPHOTOS_AUTO_UPLOAD] = updated.googlePhotosAutoUpload
+            p[Keys.GPHOTOS_UPLOAD_FINAL_ONLY] = updated.googlePhotosUploadFinalOnly
+            p[Keys.GPHOTOS_ALSO_UPLOAD_ORIGINAL] = updated.googlePhotosAlsoUploadOriginal
+            p[Keys.GPHOTOS_WIFI_ONLY] = updated.googlePhotosWifiOnly
+            p[Keys.GPHOTOS_CHARGING_ONLY] = updated.googlePhotosChargingOnly
+            p[Keys.GPHOTOS_ACCOUNT_CONNECTED] = updated.googlePhotosAccountConnected
             p[Keys.FAVOURITE_FILTERS] = updated.favouriteFilterIds
         }
     }
@@ -328,6 +347,12 @@ class SettingsRepository(private val context: Context) {
         aiProcessingQuality = enumOrDefault(p[Keys.AI_QUALITY], AIProcessingQuality.BALANCED),
         aiBatterySaving = p[Keys.AI_BATTERY_SAVING] ?: false,
         autoUseAiAsFinal = p[Keys.AUTO_USE_AI_AS_FINAL] ?: true,
+        googlePhotosAutoUpload = p[Keys.GPHOTOS_AUTO_UPLOAD] ?: false,
+        googlePhotosUploadFinalOnly = p[Keys.GPHOTOS_UPLOAD_FINAL_ONLY] ?: true,
+        googlePhotosAlsoUploadOriginal = p[Keys.GPHOTOS_ALSO_UPLOAD_ORIGINAL] ?: false,
+        googlePhotosWifiOnly = p[Keys.GPHOTOS_WIFI_ONLY] ?: true,
+        googlePhotosChargingOnly = p[Keys.GPHOTOS_CHARGING_ONLY] ?: false,
+        googlePhotosAccountConnected = p[Keys.GPHOTOS_ACCOUNT_CONNECTED] ?: false,
         favouriteFilterIds = p[Keys.FAVOURITE_FILTERS]
             ?: setOf("film_portra", "cine_teal", "bw_silver", "warm_golden"),
     )

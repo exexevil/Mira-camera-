@@ -174,7 +174,7 @@ class GalleryAndVersionTests {
         helper.writableDatabase.close()
 
         val migrated = Room.databaseBuilder(context, MiraDatabase::class.java, dbFile.absolutePath)
-            .addMigrations(MiraDatabase.MIGRATION_1_2, MiraDatabase.MIGRATION_2_3)
+            .addMigrations(MiraDatabase.MIGRATION_1_2, MiraDatabase.MIGRATION_2_3, MiraDatabase.MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
         try {

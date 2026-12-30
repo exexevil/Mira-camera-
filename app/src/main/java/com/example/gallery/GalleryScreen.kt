@@ -45,6 +45,7 @@ import androidx.compose.material.icons.automirrored.filled.ViewQuilt
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteForever
@@ -97,6 +98,7 @@ import com.example.core.GalleryLayoutMode
 import com.example.core.ImageExportHelper
 import com.example.core.MiraHaptics
 import com.example.core.PermissionsHelper
+import com.example.photos.GooglePhotosConstants
 import com.example.ui.theme.MiraAmber
 import com.example.ui.theme.MiraAmberBright
 import com.example.ui.theme.MiraCardSurface
@@ -139,6 +141,7 @@ fun GalleryScreen(
     var deleteAlbumTarget by remember { mutableStateOf<AlbumSummary?>(null) }
     var showAddToAlbumDialog by remember { mutableStateOf(false) }
     var showDuplicateDialog by remember { mutableStateOf(false) }
+    var confirmLargeUploadEntries by remember { mutableStateOf<List<LogicalMediaEntry>?>(null) }
     var pinchScaleAccum by remember { mutableFloatStateOf(1f) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -161,12 +164,31 @@ fun GalleryScreen(
         viewModel.clearPendingIntentSender(succeeded = result.resultCode == Activity.RESULT_OK)
     }
 
+    val gphotosAuthLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            viewModel.handleGooglePhotosAuthResult(result.data)
+        } else {
+            viewModel.clearPendingGooglePhotosAuthSender()
+        }
+    }
+
     LaunchedEffect(state.pendingIntentSender) {
         val sender = state.pendingIntentSender ?: return@LaunchedEffect
         runCatching {
             intentSenderLauncher.launch(IntentSenderRequest.Builder(sender).build())
         }.onFailure {
             viewModel.clearPendingIntentSender(succeeded = false)
+        }
+    }
+
+    LaunchedEffect(state.pendingGooglePhotosAuthSender) {
+        val sender = state.pendingGooglePhotosAuthSender ?: return@LaunchedEffect
+        runCatching {
+            gphotosAuthLauncher.launch(IntentSenderRequest.Builder(sender).build())
+        }.onFailure {
+            viewModel.clearPendingGooglePhotosAuthSender()
         }
     }
 
@@ -256,6 +278,22 @@ fun GalleryScreen(
                             icon = Icons.Filled.CreateNewFolder,
                             contentDescription = "Add selected to album",
                             onClick = { showAddToAlbumDialog = true },
+                        )
+                        MiraGlassIconButton(
+                            icon = Icons.Filled.CloudUpload,
+                            contentDescription = "Upload selected to Google Photos",
+                            tint = MiraAmberBright,
+                            tag = "gallery_batch_upload_button",
+                            onClick = {
+                                val selected = state.visibleEntries.filter {
+                                    state.selectedUris.contains(it.displayItem.uri.toString())
+                                }
+                                if (selected.size > GooglePhotosConstants.LARGE_SELECTION_CONFIRM_THRESHOLD) {
+                                    confirmLargeUploadEntries = selected
+                                } else {
+                                    viewModel.requestUploadToGooglePhotos(selected)
+                                }
+                            },
                         )
                         MiraGlassIconButton(
                             icon = Icons.Filled.Share,
@@ -644,11 +682,13 @@ fun GalleryScreen(
                                     } else {
                                         1f
                                     }
+                                    val uploadEntity = state.uploadStatesByUri[entry.displayItem.uri.toString()]
                                     GalleryMediaTile(
                                         entry = entry,
                                         aspectRatio = ratio,
                                         isSelected = isSelected,
                                         isFavourite = isFav,
+                                        uploadState = uploadEntity?.stateEnum,
                                         onClick = {
                                             if (state.isSelectionMode) {
                                                 viewModel.toggleSelection(entry.displayItem.uri)
@@ -886,6 +926,41 @@ fun GalleryScreen(
                     showSearch = true
                     viewModel.selectTab(GalleryTab.ALL)
                     viewModel.setSearchQuery(first.displayName.substringBeforeLast('.').take(16))
+                }
+            },
+        )
+    }
+
+    confirmLargeUploadEntries?.let { entries ->
+        AlertDialog(
+            onDismissRequest = { confirmLargeUploadEntries = null },
+            containerColor = MiraCardSurface,
+            title = { Text("Upload ${entries.size} items to Google Photos?", color = MiraTextPrimary) },
+            text = {
+                Text(
+                    buildString {
+                        append("Selected items will be queued for direct upload to your Google Photos account.")
+                        if (state.settings.googlePhotosWifiOnly) {
+                            append(" Uploads will wait for Wi-Fi (changeable in Settings → Google Photos Backup).")
+                        }
+                    },
+                    color = MiraTextSecondary,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmLargeUploadEntries = null
+                        viewModel.requestUploadToGooglePhotos(entries)
+                    },
+                    modifier = Modifier.testTag("gallery_confirm_large_upload_button"),
+                ) {
+                    Text("Queue Upload", color = MiraAmberBright)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmLargeUploadEntries = null }) {
+                    Text("Cancel", color = MiraTextPrimary)
                 }
             },
         )

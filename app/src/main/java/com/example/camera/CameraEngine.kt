@@ -607,11 +607,18 @@ class CameraEngine(private val context: Context) {
             return
         }
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val fileName = "MIRA_$stamp.mp4"
+        val safeFolder = ImageExportHelper.normalizeRelativeFolder(relativeFolder)
         val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, "MIRA_$stamp.mp4")
+            put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Video.Media.RELATIVE_PATH, relativeFolder.ifBlank { "DCIM/MIRA" })
+                put(MediaStore.Video.Media.RELATIVE_PATH, safeFolder)
+            } else {
+                val dir = ImageExportHelper.resolveLegacyPublicDirectory(safeFolder)
+                if (!dir.exists()) dir.mkdirs()
+                @Suppress("DEPRECATION")
+                put(MediaStore.Video.Media.DATA, File(dir, fileName).absolutePath)
             }
         }
         val outputOptions = MediaStoreOutputOptions.Builder(

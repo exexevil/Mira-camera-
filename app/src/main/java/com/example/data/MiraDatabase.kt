@@ -207,6 +207,47 @@ data class MediaIntelligenceEntity(
     val indexedAt: Long = System.currentTimeMillis(),
 )
 
+// ─── Room v4 entity: Persistent Google Photos Direct Upload Queue ─────────────
+// NOTE: OAuth access tokens are NEVER stored here or in DataStore.
+
+enum class GooglePhotosUploadState {
+    WAITING,
+    UPLOADING,
+    UPLOADED,
+    FAILED,
+    PAUSED,
+    NEEDS_AUTH,
+}
+
+@Entity(
+    tableName = "google_photos_uploads",
+    indices = [
+        Index(value = ["state"]),
+        Index(value = ["captureId"]),
+        Index(value = ["updatedAtMs"]),
+    ],
+)
+data class GooglePhotosUploadEntity(
+    @PrimaryKey val localUri: String,
+    val mimeType: String,
+    val displayName: String,
+    val sizeBytes: Long = 0L,
+    val captureId: String? = null,
+    val versionType: String = PhotoVersionType.ORIGINAL.name,
+    val state: String = GooglePhotosUploadState.WAITING.name,
+    val retryCount: Int = 0,
+    val nextRetryAtMs: Long = 0L,
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val updatedAtMs: Long = System.currentTimeMillis(),
+    val remoteMediaItemId: String? = null,
+    val errorMessage: String = "",
+    val userInitiated: Boolean = true,
+) {
+    val stateEnum: GooglePhotosUploadState
+        get() = runCatching { GooglePhotosUploadState.valueOf(state) }
+            .getOrDefault(GooglePhotosUploadState.WAITING)
+}
+
 @Dao
 interface MiraDao {
     // ─── Favourites ───
@@ -405,6 +446,87 @@ interface MiraDao {
 
     @Query("DELETE FROM media_intelligence WHERE mediaUri = :uri")
     suspend fun deleteIntelligence(uri: String)
+
+    // ─── Google Photos Upload Queue (Room v4) ───
+    @Query("SELECT * FROM google_photos_uploads ORDER BY updatedAtMs DESC")
+    fun observeAllUploads(): Flow<List<GooglePhotosUploadEntity>>
+
+    @Query("SELECT * FROM google_photos_uploads WHERE localUri = :uri LIMIT 1")
+    fun observeUploadByUri(uri: String): Flow<GooglePhotosUploadEntity?>
+
+    @Query("SELECT * FROM google_photos_uploads WHERE localUri = :uri LIMIT 1")
+    suspend fun getUploadByUri(uri: String): GooglePhotosUploadEntity?
+
+    @Query(
+        """
+        SELECT * FROM google_photos_uploads
+        WHERE state IN ('WAITING', 'FAILED') AND nextRetryAtMs <= :nowMs
+        ORDER BY userInitiated DESC, createdAtMs ASC
+        LIMIT :limit
+        """
+    )
+    suspend fun getPendingUploads(nowMs: Long = System.currentTimeMillis(), limit: Int = 50): List<GooglePhotosUploadEntity>
+
+    @Query("SELECT * FROM google_photos_uploads WHERE state = 'UPLOADED' AND localUri = :uri LIMIT 1")
+    suspend fun getUploadedRecord(uri: String): GooglePhotosUploadEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertUpload(entity: GooglePhotosUploadEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertUploadIfAbsent(entity: GooglePhotosUploadEntity): Long
+
+    @Query(
+        """
+        UPDATE google_photos_uploads
+        SET state = :state,
+            errorMessage = :errorMessage,
+            retryCount = :retryCount,
+            nextRetryAtMs = :nextRetryAtMs,
+            updatedAtMs = :updatedAtMs
+        WHERE localUri = :uri
+        """
+    )
+    suspend fun updateUploadState(
+        uri: String,
+        state: String,
+        errorMessage: String = "",
+        retryCount: Int = 0,
+        nextRetryAtMs: Long = 0L,
+        updatedAtMs: Long = System.currentTimeMillis(),
+    )
+
+    @Query(
+        """
+        UPDATE google_photos_uploads
+        SET state = 'UPLOADED',
+            remoteMediaItemId = :remoteMediaItemId,
+            errorMessage = '',
+            nextRetryAtMs = 0,
+            updatedAtMs = :updatedAtMs
+        WHERE localUri = :uri
+        """
+    )
+    suspend fun markUploaded(
+        uri: String,
+        remoteMediaItemId: String?,
+        updatedAtMs: Long = System.currentTimeMillis(),
+    )
+
+    @Query("UPDATE google_photos_uploads SET state = 'WAITING', errorMessage = '', nextRetryAtMs = 0, updatedAtMs = :updatedAtMs WHERE state IN ('FAILED', 'PAUSED', 'NEEDS_AUTH')")
+    suspend fun requeueRetryableUploads(updatedAtMs: Long = System.currentTimeMillis())
+
+    @Query("UPDATE google_photos_uploads SET state = 'PAUSED', updatedAtMs = :updatedAtMs WHERE state IN ('WAITING', 'UPLOADING')")
+    suspend fun pauseActiveUploads(updatedAtMs: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM google_photos_uploads WHERE localUri = :uri")
+    suspend fun deleteUploadRecord(uri: String)
+
+    @Query("DELETE FROM google_photos_uploads WHERE state = 'UPLOADED'")
+    suspend fun clearUploadedHistory()
+
+    @Query("DELETE FROM google_photos_uploads WHERE state IN ('WAITING', 'FAILED', 'PAUSED', 'NEEDS_AUTH')")
+    suspend fun clearNonUploadedQueue()
 }
 
 @Database(
@@ -419,8 +541,9 @@ interface MiraDao {
         AlbumMediaEntity::class,
         MediaIndexMetaEntity::class,
         MediaIntelligenceEntity::class,
+        GooglePhotosUploadEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class MiraDatabase : RoomDatabase() {
@@ -562,6 +685,35 @@ abstract class MiraDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `google_photos_uploads` (
+                        `localUri` TEXT NOT NULL,
+                        `mimeType` TEXT NOT NULL,
+                        `displayName` TEXT NOT NULL,
+                        `sizeBytes` INTEGER NOT NULL,
+                        `captureId` TEXT,
+                        `versionType` TEXT NOT NULL,
+                        `state` TEXT NOT NULL,
+                        `retryCount` INTEGER NOT NULL,
+                        `nextRetryAtMs` INTEGER NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        `remoteMediaItemId` TEXT,
+                        `errorMessage` TEXT NOT NULL,
+                        `userInitiated` INTEGER NOT NULL,
+                        PRIMARY KEY(`localUri`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_google_photos_uploads_state` ON `google_photos_uploads` (`state`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_google_photos_uploads_captureId` ON `google_photos_uploads` (`captureId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_google_photos_uploads_updatedAtMs` ON `google_photos_uploads` (`updatedAtMs`)")
+            }
+        }
+
         fun getInstance(context: Context): MiraDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -569,7 +721,7 @@ abstract class MiraDatabase : RoomDatabase() {
                     MiraDatabase::class.java,
                     "mira_camera_local.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

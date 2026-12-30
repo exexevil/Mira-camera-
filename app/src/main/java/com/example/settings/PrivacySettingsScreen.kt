@@ -38,7 +38,7 @@ internal fun PrivacySettingsScreen(
             SettingsSection("METADATA & LOCATION") {
                 ToggleSettingRow(
                     title = "Save Photo Location",
-                    subtitle = "Foreground-only GPS stored strictly inside local EXIF tags. Never uploaded.",
+                    subtitle = "Foreground-only GPS stored inside local EXIF tags. Shared only if you choose to upload or export.",
                     checked = settings.savePhotoLocation,
                 ) { enable ->
                     if (!enable) {
@@ -61,7 +61,14 @@ internal fun PrivacySettingsScreen(
                     onUpdate { it.copy(stripLocationOnExport = v) }
                 }
                 SettingsDivider()
-                InfoSettingRow("Cloud Uploads", "None — 100% On-Device")
+                InfoSettingRow(
+                    "Cloud Uploads",
+                    if (settings.googlePhotosAutoUpload && settings.googlePhotosAccountConnected) {
+                        "Opt-in Direct Upload ON"
+                    } else {
+                        "Off by default (opt-in)"
+                    },
+                )
             }
         }
     }

@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Optional foreground-only location for photo GPS EXIF tagging (never background) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -30,12 +32,13 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
-    <!-- Package visibility for opening saved photo coordinates in Maps -->
+    <!-- Package visibility for opening saved photo coordinates in Maps and Google Photos app -->
     <queries>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="geo" />
         </intent>
+        <package android:name="com.google.android.apps.photos" />
     </queries>
 
     <application

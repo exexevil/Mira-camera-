@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.location.Location
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -57,6 +58,46 @@ object ImageExportHelper {
     fun generateFileName(prefix: String = "MIRA", ext: String = "jpg", timeMillis: Long = System.currentTimeMillis()): String {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date(timeMillis))
         return "${prefix}_$stamp.$ext"
+    }
+
+    /**
+     * Normalizes a user-configured relative MediaStore folder (e.g. "DCIM/MIRA").
+     * Rejects path traversal segments ("..") and empty/unsafe characters, falling back to "DCIM/MIRA".
+     */
+    fun normalizeRelativeFolder(raw: String): String {
+        val cleaned = raw
+            .replace('\\', '/')
+            .trim()
+            .split('/')
+            .map { it.trim() }
+            .filter { segment ->
+                segment.isNotEmpty() &&
+                    segment != "." &&
+                    segment != ".." &&
+                    segment.none { it == ':' || it == '\u0000' }
+            }
+        if (cleaned.isEmpty()) return "DCIM/MIRA"
+        return cleaned.joinToString("/")
+    }
+
+    /**
+     * Resolves a public storage directory for legacy Android API 24–28 writes only.
+     * On API 29+, callers MUST use MediaStore RELATIVE_PATH instead.
+     */
+    @Suppress("DEPRECATION")
+    fun resolveLegacyPublicDirectory(relativeFolder: String): File {
+        val normalized = normalizeRelativeFolder(relativeFolder)
+        val parts = normalized.split('/')
+        val top = parts.firstOrNull() ?: Environment.DIRECTORY_DCIM
+        val baseDir = when (top.uppercase(Locale.US)) {
+            "DCIM" -> Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM)
+            "PICTURES" -> Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+            "MOVIES" -> Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
+            "DOCUMENTS" -> Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+            else -> File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), top)
+        }
+        val subParts = parts.drop(1)
+        return subParts.fold(baseDir) { acc, part -> File(acc, part) }
     }
 
     /** Formats epoch ms into EXIF local datetime (`yyyy:MM:dd HH:mm:ss`) and timezone offset (`±HH:MM`). */
@@ -125,7 +166,14 @@ object ImageExportHelper {
         val ext = if (useFormat == Bitmap.CompressFormat.PNG) "png" else "jpg"
         val displayName = generateFileName(filePrefix, ext, captureTimeMillis)
 
-        val safeFolder = relativeFolder.trim().trimStart('/').ifBlank { "DCIM/MIRA" }
+        val safeFolder = normalizeRelativeFolder(relativeFolder)
+        val legacyFile: File? = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            val dir = resolveLegacyPublicDirectory(safeFolder)
+            if (!dir.exists()) dir.mkdirs()
+            File(dir, displayName)
+        } else {
+            null
+        }
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
             put(MediaStore.Images.Media.MIME_TYPE, mime)
@@ -135,6 +183,9 @@ object ImageExportHelper {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(MediaStore.Images.Media.RELATIVE_PATH, safeFolder)
                 put(MediaStore.Images.Media.IS_PENDING, 1)
+            } else if (legacyFile != null) {
+                @Suppress("DEPRECATION")
+                put(MediaStore.Images.Media.DATA, legacyFile.absolutePath)
             }
         }
 
@@ -142,9 +193,17 @@ object ImageExportHelper {
             ?: return@withContext null
 
         try {
-            resolver.openOutputStream(targetUri)?.use { out ->
-                bitmap.compress(useFormat, quality.coerceIn(50, 100), out)
-            } ?: run {
+            val wroteOk = if (legacyFile != null) {
+                legacyFile.outputStream().use { out ->
+                    bitmap.compress(useFormat, quality.coerceIn(50, 100), out)
+                }
+            } else {
+                resolver.openOutputStream(targetUri)?.use { out ->
+                    bitmap.compress(useFormat, quality.coerceIn(50, 100), out)
+                } ?: false
+            }
+            if (!wroteOk) {
+                legacyFile?.delete()
                 resolver.delete(targetUri, null, null)
                 return@withContext null
             }
@@ -158,8 +217,7 @@ object ImageExportHelper {
             // Write genuine EXIF timestamp + optional GPS directly into the JPEG file
             if (useFormat == Bitmap.CompressFormat.JPEG) {
                 runCatching {
-                    resolver.openFileDescriptor(targetUri, "rw")?.use { pfd ->
-                        val dstExif = ExifInterface(pfd.fileDescriptor)
+                    val applyExif: (ExifInterface) -> Unit = { dstExif ->
                         if (preserveExif && sourceUriForExif != null) {
                             resolver.openInputStream(sourceUriForExif)?.use { srcStream ->
                                 val srcExif = ExifInterface(srcStream)
@@ -188,16 +246,29 @@ object ImageExportHelper {
                         }
                         dstExif.saveAttributes()
                     }
+                    if (legacyFile != null) {
+                        applyExif(ExifInterface(legacyFile.absolutePath))
+                    } else {
+                        resolver.openFileDescriptor(targetUri, "rw")?.use { pfd ->
+                            applyExif(ExifInterface(pfd.fileDescriptor))
+                        }
+                    }
                 }
 
                 // Re-open the actual written file to verify EXIF tags were genuinely persisted
                 runCatching {
-                    resolver.openInputStream(targetUri)?.use { verifyStream ->
-                        val check = ExifInterface(verifyStream)
+                    val verifyExif: (ExifInterface) -> Unit = { check ->
                         actualDateTime = check.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
                         actualOffset = check.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
                         verifiedTimestamp = !actualDateTime.isNullOrBlank()
                         verifiedGps = check.latLong != null
+                    }
+                    if (legacyFile != null) {
+                        verifyExif(ExifInterface(legacyFile.absolutePath))
+                    } else {
+                        resolver.openInputStream(targetUri)?.use { verifyStream ->
+                            verifyExif(ExifInterface(verifyStream))
+                        }
                     }
                 }
             }
@@ -205,6 +276,17 @@ object ImageExportHelper {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val publish = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
                 resolver.update(targetUri, publish, null, null)
+            } else if (legacyFile != null) {
+                val sizeUpdate = ContentValues().apply {
+                    put(MediaStore.Images.Media.SIZE, legacyFile.length())
+                }
+                resolver.update(targetUri, sizeUpdate, null, null)
+                MediaScannerConnection.scanFile(
+                    context,
+                    arrayOf(legacyFile.absolutePath),
+                    arrayOf(mime),
+                    null,
+                )
             }
 
             SavedImageResult(
@@ -215,10 +297,12 @@ object ImageExportHelper {
                 savedOffsetTime = actualOffset,
             )
         } catch (ce: CancellationException) {
+            runCatching { legacyFile?.delete() }
             runCatching { resolver.delete(targetUri, null, null) }
             throw ce
         } catch (t: Throwable) {
             CrashDiagnostics.recordThrowable("ImageExport", t)
+            runCatching { legacyFile?.delete() }
             runCatching { resolver.delete(targetUri, null, null) }
             null
         }
@@ -241,7 +325,14 @@ object ImageExportHelper {
         if (!sourceFile.exists() || sourceFile.length() <= 0L) return@withContext null
         val resolver = context.contentResolver
         val displayName = generateFileName(filePrefix, "jpg", captureTimeMillis)
-        val safeFolder = relativeFolder.trim().trimStart('/').ifBlank { "DCIM/MIRA" }
+        val safeFolder = normalizeRelativeFolder(relativeFolder)
+        val legacyFile: File? = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            val dir = resolveLegacyPublicDirectory(safeFolder)
+            if (!dir.exists()) dir.mkdirs()
+            File(dir, displayName)
+        } else {
+            null
+        }
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
@@ -251,16 +342,25 @@ object ImageExportHelper {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(MediaStore.Images.Media.RELATIVE_PATH, safeFolder)
                 put(MediaStore.Images.Media.IS_PENDING, 1)
+            } else if (legacyFile != null) {
+                @Suppress("DEPRECATION")
+                put(MediaStore.Images.Media.DATA, legacyFile.absolutePath)
             }
         }
         val targetUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             ?: return@withContext null
         try {
-            resolver.openOutputStream(targetUri)?.use { out ->
-                sourceFile.inputStream().use { input -> input.copyTo(out) }
-            } ?: run {
-                resolver.delete(targetUri, null, null)
-                return@withContext null
+            if (legacyFile != null) {
+                legacyFile.outputStream().use { out ->
+                    sourceFile.inputStream().use { input -> input.copyTo(out) }
+                }
+            } else {
+                resolver.openOutputStream(targetUri)?.use { out ->
+                    sourceFile.inputStream().use { input -> input.copyTo(out) }
+                } ?: run {
+                    resolver.delete(targetUri, null, null)
+                    return@withContext null
+                }
             }
 
             val (exifDateTime, exifOffset) = formatExifTimestamp(captureTimeMillis)
@@ -270,8 +370,7 @@ object ImageExportHelper {
             var actualOffset: String? = null
 
             runCatching {
-                resolver.openFileDescriptor(targetUri, "rw")?.use { pfd ->
-                    val dstExif = ExifInterface(pfd.fileDescriptor)
+                val applyExif: (ExifInterface) -> Unit = { dstExif ->
                     if (!preserveExif) {
                         clearGpsTags(dstExif)
                     }
@@ -293,21 +392,45 @@ object ImageExportHelper {
                     }
                     dstExif.saveAttributes()
                 }
+                if (legacyFile != null) {
+                    applyExif(ExifInterface(legacyFile.absolutePath))
+                } else {
+                    resolver.openFileDescriptor(targetUri, "rw")?.use { pfd ->
+                        applyExif(ExifInterface(pfd.fileDescriptor))
+                    }
+                }
             }
 
             runCatching {
-                resolver.openInputStream(targetUri)?.use { verifyStream ->
-                    val check = ExifInterface(verifyStream)
+                val verifyExif: (ExifInterface) -> Unit = { check ->
                     actualDateTime = check.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
                     actualOffset = check.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
                     verifiedTimestamp = !actualDateTime.isNullOrBlank()
                     verifiedGps = check.latLong != null
+                }
+                if (legacyFile != null) {
+                    verifyExif(ExifInterface(legacyFile.absolutePath))
+                } else {
+                    resolver.openInputStream(targetUri)?.use { verifyStream ->
+                        verifyExif(ExifInterface(verifyStream))
+                    }
                 }
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val publish = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
                 resolver.update(targetUri, publish, null, null)
+            } else if (legacyFile != null) {
+                val sizeUpdate = ContentValues().apply {
+                    put(MediaStore.Images.Media.SIZE, legacyFile.length())
+                }
+                resolver.update(targetUri, sizeUpdate, null, null)
+                MediaScannerConnection.scanFile(
+                    context,
+                    arrayOf(legacyFile.absolutePath),
+                    arrayOf("image/jpeg"),
+                    null,
+                )
             }
 
             SavedImageResult(
@@ -318,10 +441,12 @@ object ImageExportHelper {
                 savedOffsetTime = actualOffset,
             )
         } catch (ce: CancellationException) {
+            runCatching { legacyFile?.delete() }
             runCatching { resolver.delete(targetUri, null, null) }
             throw ce
         } catch (t: Throwable) {
             CrashDiagnostics.recordThrowable("ImageExportRaw", t)
+            runCatching { legacyFile?.delete() }
             runCatching { resolver.delete(targetUri, null, null) }
             null
         }
