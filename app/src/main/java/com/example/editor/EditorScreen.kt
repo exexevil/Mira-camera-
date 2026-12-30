@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.ImageFormatOption
 import com.example.core.MiraHaptics
+import com.example.data.PhotoVersionType
 import com.example.filters.FilterProcessor
 import com.example.ui.theme.MiraAmber
 import com.example.ui.theme.MiraAmberBright
@@ -252,6 +253,36 @@ fun EditorScreen(
                         .padding(16.dp)
                         .size(20.dp),
                 )
+            }
+
+            // Source version pills when editing a managed capture pair
+            val linked = state.linkedVersion
+            if (linked != null && linked.hasDerivative) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 8.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(MiraGlassDark)
+                        .border(0.75.dp, MiraGlassBorderSubtle, RoundedCornerShape(50))
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    val activeStr = state.sourceUri?.toString()
+                    EditorVersionPill("Original", activeStr == linked.originalUri) {
+                        viewModel.switchVersionSource(PhotoVersionType.ORIGINAL)
+                    }
+                    if (!linked.aiEditedUri.isNullOrBlank()) {
+                        EditorVersionPill("AI", activeStr == linked.aiEditedUri) {
+                            viewModel.switchVersionSource(PhotoVersionType.AI_EDITED)
+                        }
+                    }
+                    if (!linked.latestEditedUri.isNullOrBlank()) {
+                        EditorVersionPill("Edited", activeStr == linked.latestEditedUri) {
+                            viewModel.switchVersionSource(PhotoVersionType.EDITED)
+                        }
+                    }
+                }
             }
 
             // Before / After indicator badge
@@ -576,10 +607,11 @@ fun EditorScreen(
             defaultScale = state.settings.editorDefaultExportScale,
             defaultQuality = state.settings.jpegQuality,
             defaultStripGps = state.settings.stripLocationOnExport,
+            hasLinkedVersion = state.linkedVersion != null,
             onDismiss = { showExportDialog = false },
-            onExport = { scale, quality, format, stripGps, share ->
+            onExport = { scale, quality, format, stripGps, share, setAsFinal ->
                 showExportDialog = false
-                viewModel.exportPhoto(scale, quality, format, stripGps, share)
+                viewModel.exportPhoto(scale, quality, format, stripGps, share, setAsFinal)
             },
         )
     }
@@ -736,17 +768,42 @@ private fun EditorSlider(
 }
 
 @Composable
+private fun EditorVersionPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) MiraAmber.copy(alpha = 0.25f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) MiraAmberBright else MiraTextSecondary,
+        )
+    }
+}
+
+@Composable
 private fun ExportCopyDialog(
     defaultScale: Int,
     defaultQuality: Int,
     defaultStripGps: Boolean,
+    hasLinkedVersion: Boolean,
     onDismiss: () -> Unit,
-    onExport: (Int, Int, ImageFormatOption, Boolean, Boolean) -> Unit,
+    onExport: (Int, Int, ImageFormatOption, Boolean, Boolean, Boolean) -> Unit,
 ) {
     var scale by remember { mutableIntStateOf(defaultScale) }
     var quality by remember { mutableIntStateOf(defaultQuality) }
     var format by remember { mutableStateOf(ImageFormatOption.JPEG) }
     var stripGps by remember { mutableStateOf(defaultStripGps) }
+    var setAsFinal by remember { mutableStateOf(true) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -764,14 +821,29 @@ private fun ExportCopyDialog(
                         val sel = opt == format
                         Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(50))
                                 .background(if (sel) MiraAmber.copy(alpha = 0.22f) else MiraElevatedSurface)
                                 .border(0.75.dp, if (sel) MiraAmber else MiraGlassBorderSubtle, RoundedCornerShape(50))
                                 .clickable { format = opt }
                                 .padding(horizontal = 14.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(opt.label, style = MaterialTheme.typography.labelMedium, color = if (sel) MiraAmberBright else MiraTextSecondary)
                         }
+                    }
+                }
+                if (hasLinkedVersion) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Set as Final version", style = MaterialTheme.typography.bodySmall, color = MiraTextPrimary)
+                            Text("Display this copy by default in Gallery", style = MaterialTheme.typography.labelSmall, color = MiraTextMuted)
+                        }
+                        Switch(
+                            checked = setAsFinal,
+                            onCheckedChange = { setAsFinal = it },
+                            colors = SwitchDefaults.colors(checkedThumbColor = MiraAmberBright, checkedTrackColor = MiraAmber.copy(alpha = 0.45f)),
+                        )
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -785,7 +857,7 @@ private fun ExportCopyDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = { onExport(scale, quality, format, stripGps, true) }) {
+            TextButton(onClick = { onExport(scale, quality, format, stripGps, true, setAsFinal) }) {
                 Icon(Icons.Filled.Share, null, modifier = Modifier.size(16.dp), tint = MiraTextPrimary)
                 Spacer(Modifier.width(4.dp))
                 Text("Share", color = MiraTextPrimary)
@@ -793,7 +865,7 @@ private fun ExportCopyDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onExport(scale, quality, format, stripGps, false) },
+                onClick = { onExport(scale, quality, format, stripGps, false, setAsFinal) },
                 colors = ButtonDefaults.buttonColors(containerColor = MiraAmber, contentColor = MiraOnAmber),
             ) {
                 Text("Save Copy")

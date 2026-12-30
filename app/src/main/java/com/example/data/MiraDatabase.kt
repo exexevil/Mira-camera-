@@ -16,6 +16,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
+// ─── Existing Room v1 & v2 entities (preserved identically) ───────────────────
+
 @Entity(tableName = "favourite_media")
 data class FavouriteMediaEntity(
     @PrimaryKey val mediaUri: String,
@@ -81,8 +83,133 @@ data class DocumentPageEntity(
     val rotationDeg: Int = 0,
 )
 
+// ─── Room v3 entities: Version Pairs, Custom Albums, Sync Meta, Intelligence ──
+
+enum class PhotoVersionType {
+    ORIGINAL,
+    AI_EDITED,
+    EDITED,
+}
+
+enum class AiProcessingStatus {
+    PENDING,
+    RUNNING,
+    SUCCEEDED,
+    FAILED,
+    CANCELLED,
+    SKIPPED,
+}
+
+@Entity(
+    tableName = "photo_versions",
+    indices = [
+        Index(value = ["originalUri"], unique = true),
+        Index(value = ["aiEditedUri"]),
+        Index(value = ["latestEditedUri"]),
+        Index(value = ["captureTimeMs"]),
+        Index(value = ["aiStatus"]),
+    ],
+)
+data class PhotoVersionEntity(
+    @PrimaryKey val captureId: String,
+    val originalUri: String,
+    val aiEditedUri: String? = null,
+    val latestEditedUri: String? = null,
+    val finalVersion: String = PhotoVersionType.ORIGINAL.name,
+    val aiStatus: String = AiProcessingStatus.PENDING.name,
+    val aiSummary: String = "",
+    val aiError: String = "",
+    val sceneLabel: String = "",
+    val tags: String = "",
+    val qualityFlags: String = "",
+    val captureTimeMs: Long = System.currentTimeMillis(),
+    val updatedAtMs: Long = System.currentTimeMillis(),
+    val originalSizeBytes: Long = 0L,
+    val aiSizeBytes: Long = 0L,
+    val mimeType: String = "image/jpeg",
+    val width: Int = 0,
+    val height: Int = 0,
+    val exifPreserved: Boolean = true,
+) {
+    val finalType: PhotoVersionType
+        get() = runCatching { PhotoVersionType.valueOf(finalVersion) }.getOrDefault(PhotoVersionType.ORIGINAL)
+
+    val statusEnum: AiProcessingStatus
+        get() = runCatching { AiProcessingStatus.valueOf(aiStatus) }.getOrDefault(AiProcessingStatus.PENDING)
+
+    /** Resolves the canonical URI to display/share/edit, degrading safely to originalUri. */
+    fun resolvedFinalUri(): String = when (finalType) {
+        PhotoVersionType.EDITED -> latestEditedUri ?: aiEditedUri ?: originalUri
+        PhotoVersionType.AI_EDITED -> aiEditedUri ?: originalUri
+        PhotoVersionType.ORIGINAL -> originalUri
+    }
+
+    /** True if this logical capture has at least one managed derivative file. */
+    val hasDerivative: Boolean
+        get() = !aiEditedUri.isNullOrBlank() || !latestEditedUri.isNullOrBlank()
+}
+
+@Entity(tableName = "custom_albums")
+data class CustomAlbumEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val coverUri: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "album_media",
+    primaryKeys = ["albumId", "mediaUri"],
+    foreignKeys = [
+        ForeignKey(
+            entity = CustomAlbumEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["albumId"],
+            onDelete = ForeignKey.CASCADE,
+        )
+    ],
+    indices = [
+        Index(value = ["albumId"]),
+        Index(value = ["mediaUri"]),
+    ],
+)
+data class AlbumMediaEntity(
+    val albumId: String,
+    val mediaUri: String,
+    val addedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "media_index_meta")
+data class MediaIndexMetaEntity(
+    @PrimaryKey val metaKey: String,
+    val value: String,
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "media_intelligence",
+    indices = [
+        Index(value = ["exactHash"]),
+        Index(value = ["dHash"]),
+        Index(value = ["indexedAt"]),
+    ],
+)
+data class MediaIntelligenceEntity(
+    @PrimaryKey val mediaUri: String,
+    val sizeBytes: Long = 0L,
+    val exactHash: String = "",
+    val dHash: Long? = null,
+    val sharpnessScore: Float = 0f,
+    val qualityFlags: String = "",
+    val tags: String = "",
+    val ocrSnippet: String = "",
+    val indexedAt: Long = System.currentTimeMillis(),
+)
+
 @Dao
 interface MiraDao {
+    // ─── Favourites ───
     @Query("SELECT mediaUri FROM favourite_media ORDER BY addedAt DESC")
     fun observeFavouriteUris(): Flow<List<String>>
 
@@ -92,6 +219,7 @@ interface MiraDao {
     @Query("DELETE FROM favourite_media WHERE mediaUri = :uri")
     suspend fun removeFavourite(uri: String)
 
+    // ─── Edit recipes ───
     @Query("SELECT * FROM edit_recipes WHERE mediaUri = :uri LIMIT 1")
     suspend fun getEditRecipe(uri: String): EditRecipeEntity?
 
@@ -104,6 +232,7 @@ interface MiraDao {
     @Query("DELETE FROM edit_recipes WHERE mediaUri = :uri")
     suspend fun deleteEditRecipe(uri: String)
 
+    // ─── Custom Filter Presets ───
     @Query("SELECT * FROM custom_filter_presets ORDER BY createdAt DESC")
     fun observeCustomPresets(): Flow<List<CustomFilterPresetEntity>>
 
@@ -113,7 +242,7 @@ interface MiraDao {
     @Query("DELETE FROM custom_filter_presets WHERE id = :id")
     suspend fun deleteCustomPreset(id: String)
 
-    // Documents (Room v2)
+    // ─── Documents (Room v2) ───
     @Query("SELECT * FROM documents ORDER BY updatedAt DESC")
     fun observeDocuments(): Flow<List<DocumentEntity>>
 
@@ -137,6 +266,145 @@ interface MiraDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertDocumentPages(pages: List<DocumentPageEntity>)
+
+    // ─── Photo Versions (Room v3) ───
+    @Query("SELECT * FROM photo_versions ORDER BY captureTimeMs DESC")
+    fun observePhotoVersions(): Flow<List<PhotoVersionEntity>>
+
+    @Query("SELECT * FROM photo_versions WHERE captureId = :captureId LIMIT 1")
+    suspend fun getPhotoVersionById(captureId: String): PhotoVersionEntity?
+
+    @Query(
+        "SELECT * FROM photo_versions WHERE originalUri = :uri OR aiEditedUri = :uri OR latestEditedUri = :uri LIMIT 1"
+    )
+    suspend fun findPhotoVersionByAnyUri(uri: String): PhotoVersionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPhotoVersion(entity: PhotoVersionEntity)
+
+    @Query(
+        """
+        UPDATE photo_versions
+        SET aiStatus = :status, aiError = :error, updatedAtMs = :updatedAtMs
+        WHERE captureId = :captureId
+        """
+    )
+    suspend fun updateAiStatus(
+        captureId: String,
+        status: String,
+        error: String = "",
+        updatedAtMs: Long = System.currentTimeMillis(),
+    )
+
+    @Query(
+        """
+        UPDATE photo_versions
+        SET aiEditedUri = :aiUri,
+            aiStatus = :status,
+            aiSummary = :summary,
+            aiError = '',
+            sceneLabel = :sceneLabel,
+            tags = :tags,
+            aiSizeBytes = :aiSizeBytes,
+            finalVersion = CASE WHEN :selectAsFinal THEN 'AI_EDITED' ELSE finalVersion END,
+            updatedAtMs = :updatedAtMs
+        WHERE captureId = :captureId
+        """
+    )
+    suspend fun completeAiVersion(
+        captureId: String,
+        aiUri: String,
+        status: String,
+        summary: String,
+        sceneLabel: String,
+        tags: String,
+        aiSizeBytes: Long,
+        selectAsFinal: Boolean,
+        updatedAtMs: Long = System.currentTimeMillis(),
+    )
+
+    @Query(
+        """
+        UPDATE photo_versions
+        SET latestEditedUri = :editedUri,
+            finalVersion = CASE WHEN :selectAsFinal THEN 'EDITED' ELSE finalVersion END,
+            updatedAtMs = :updatedAtMs
+        WHERE captureId = :captureId
+        """
+    )
+    suspend fun attachEditedVersion(
+        captureId: String,
+        editedUri: String,
+        selectAsFinal: Boolean,
+        updatedAtMs: Long = System.currentTimeMillis(),
+    )
+
+    @Query("UPDATE photo_versions SET finalVersion = :finalVersion, updatedAtMs = :updatedAtMs WHERE captureId = :captureId")
+    suspend fun setFinalVersion(
+        captureId: String,
+        finalVersion: String,
+        updatedAtMs: Long = System.currentTimeMillis(),
+    )
+
+    @Query(
+        """
+        UPDATE photo_versions
+        SET aiEditedUri = NULL,
+            aiStatus = 'SKIPPED',
+            finalVersion = CASE WHEN finalVersion = 'AI_EDITED' THEN 'ORIGINAL' ELSE finalVersion END,
+            updatedAtMs = :updatedAtMs
+        WHERE captureId = :captureId
+        """
+    )
+    suspend fun clearAiDerivative(captureId: String, updatedAtMs: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM photo_versions WHERE captureId = :captureId")
+    suspend fun deletePhotoVersion(captureId: String)
+
+    // ─── Custom Albums (Room v3) ───
+    @Query("SELECT * FROM custom_albums ORDER BY updatedAt DESC")
+    fun observeCustomAlbums(): Flow<List<CustomAlbumEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCustomAlbum(album: CustomAlbumEntity)
+
+    @Query("UPDATE custom_albums SET name = :name, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun renameCustomAlbum(id: String, name: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM custom_albums WHERE id = :id")
+    suspend fun deleteCustomAlbum(id: String)
+
+    @Query("SELECT * FROM album_media")
+    fun observeAllAlbumMedia(): Flow<List<AlbumMediaEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addMediaToAlbum(entries: List<AlbumMediaEntity>)
+
+    @Query("DELETE FROM album_media WHERE albumId = :albumId AND mediaUri = :mediaUri")
+    suspend fun removeMediaFromAlbum(albumId: String, mediaUri: String)
+
+    @Query("DELETE FROM album_media WHERE mediaUri = :mediaUri")
+    suspend fun removeMediaFromAllAlbums(mediaUri: String)
+
+    // ─── Sync Metadata (Room v3) ───
+    @Query("SELECT value FROM media_index_meta WHERE metaKey = :key LIMIT 1")
+    suspend fun getMetaValue(key: String): String?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putMetaValue(entity: MediaIndexMetaEntity)
+
+    // ─── Media Intelligence Cache (Room v3) ───
+    @Query("SELECT * FROM media_intelligence")
+    fun observeAllIntelligence(): Flow<List<MediaIntelligenceEntity>>
+
+    @Query("SELECT * FROM media_intelligence WHERE mediaUri = :uri LIMIT 1")
+    suspend fun getIntelligence(uri: String): MediaIntelligenceEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertIntelligence(entity: MediaIntelligenceEntity)
+
+    @Query("DELETE FROM media_intelligence WHERE mediaUri = :uri")
+    suspend fun deleteIntelligence(uri: String)
 }
 
 @Database(
@@ -146,8 +414,13 @@ interface MiraDao {
         CustomFilterPresetEntity::class,
         DocumentEntity::class,
         DocumentPageEntity::class,
+        PhotoVersionEntity::class,
+        CustomAlbumEntity::class,
+        AlbumMediaEntity::class,
+        MediaIndexMetaEntity::class,
+        MediaIntelligenceEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class MiraDatabase : RoomDatabase() {
@@ -195,6 +468,100 @@ abstract class MiraDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `photo_versions` (
+                        `captureId` TEXT NOT NULL,
+                        `originalUri` TEXT NOT NULL,
+                        `aiEditedUri` TEXT,
+                        `latestEditedUri` TEXT,
+                        `finalVersion` TEXT NOT NULL,
+                        `aiStatus` TEXT NOT NULL,
+                        `aiSummary` TEXT NOT NULL,
+                        `aiError` TEXT NOT NULL,
+                        `sceneLabel` TEXT NOT NULL,
+                        `tags` TEXT NOT NULL,
+                        `qualityFlags` TEXT NOT NULL,
+                        `captureTimeMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        `originalSizeBytes` INTEGER NOT NULL,
+                        `aiSizeBytes` INTEGER NOT NULL,
+                        `mimeType` TEXT NOT NULL,
+                        `width` INTEGER NOT NULL,
+                        `height` INTEGER NOT NULL,
+                        `exifPreserved` INTEGER NOT NULL,
+                        PRIMARY KEY(`captureId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_photo_versions_originalUri` ON `photo_versions` (`originalUri`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_photo_versions_aiEditedUri` ON `photo_versions` (`aiEditedUri`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_photo_versions_latestEditedUri` ON `photo_versions` (`latestEditedUri`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_photo_versions_captureTimeMs` ON `photo_versions` (`captureTimeMs`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_photo_versions_aiStatus` ON `photo_versions` (`aiStatus`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `custom_albums` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `coverUri` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `album_media` (
+                        `albumId` TEXT NOT NULL,
+                        `mediaUri` TEXT NOT NULL,
+                        `addedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`albumId`, `mediaUri`),
+                        FOREIGN KEY(`albumId`) REFERENCES `custom_albums`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_album_media_albumId` ON `album_media` (`albumId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_album_media_mediaUri` ON `album_media` (`mediaUri`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `media_index_meta` (
+                        `metaKey` TEXT NOT NULL,
+                        `value` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`metaKey`)
+                    )
+                    """.trimIndent()
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `media_intelligence` (
+                        `mediaUri` TEXT NOT NULL,
+                        `sizeBytes` INTEGER NOT NULL,
+                        `exactHash` TEXT NOT NULL,
+                        `dHash` INTEGER,
+                        `sharpnessScore` REAL NOT NULL,
+                        `qualityFlags` TEXT NOT NULL,
+                        `tags` TEXT NOT NULL,
+                        `ocrSnippet` TEXT NOT NULL,
+                        `indexedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`mediaUri`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_media_intelligence_exactHash` ON `media_intelligence` (`exactHash`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_media_intelligence_dHash` ON `media_intelligence` (`dHash`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_media_intelligence_indexedAt` ON `media_intelligence` (`indexedAt`)")
+            }
+        }
+
         fun getInstance(context: Context): MiraDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -202,7 +569,7 @@ abstract class MiraDatabase : RoomDatabase() {
                     MiraDatabase::class.java,
                     "mira_camera_local.db",
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }

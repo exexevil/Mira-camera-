@@ -91,6 +91,8 @@ data class MiraSettings(
     val galleryColumns: Int = 3,
     val galleryDefaultSort: String = "NEWEST",
     val galleryAutoPlayVideos: Boolean = true,
+    val autoShowComparisonInViewer: Boolean = true,
+    val galleryEnableBackgroundIndex: Boolean = true,
     val editorDefaultExportScale: Int = 100,
     // Document Scanner & PDF (100% Offline)
     val docAutoCapture: Boolean = false,
@@ -112,6 +114,7 @@ data class MiraSettings(
     val aiLowLightEnhancement: Boolean = true,
     val aiProcessingQuality: AIProcessingQuality = AIProcessingQuality.BALANCED,
     val aiBatterySaving: Boolean = false,
+    val autoUseAiAsFinal: Boolean = true,
     // Favourites
     val favouriteFilterIds: Set<String> = setOf("film_portra", "cine_teal", "bw_silver", "warm_golden"),
 ) {
@@ -172,6 +175,8 @@ class SettingsRepository(private val context: Context) {
         val GALLERY_COLUMNS = intPreferencesKey("gallery_columns")
         val GALLERY_DEFAULT_SORT = stringPreferencesKey("gallery_default_sort")
         val GALLERY_AUTO_PLAY_VIDEOS = booleanPreferencesKey("gallery_auto_play_videos")
+        val AUTO_SHOW_COMPARISON = booleanPreferencesKey("auto_show_comparison_in_viewer")
+        val GALLERY_BG_INDEX = booleanPreferencesKey("gallery_background_index")
         val EDITOR_EXPORT_SCALE = intPreferencesKey("editor_export_scale")
         val DOC_AUTO_CAPTURE = booleanPreferencesKey("doc_auto_capture")
         val DOC_PAGE_DETECTION = booleanPreferencesKey("doc_page_detection")
@@ -191,6 +196,7 @@ class SettingsRepository(private val context: Context) {
         val AI_LOW_LIGHT_ENH = booleanPreferencesKey("ai_low_light_enh")
         val AI_QUALITY = stringPreferencesKey("ai_quality")
         val AI_BATTERY_SAVING = booleanPreferencesKey("ai_battery_saving")
+        val AUTO_USE_AI_AS_FINAL = booleanPreferencesKey("auto_use_ai_as_final")
         val FAVOURITE_FILTERS = stringSetPreferencesKey("favourite_filters")
     }
 
@@ -232,6 +238,8 @@ class SettingsRepository(private val context: Context) {
             p[Keys.GALLERY_COLUMNS] = updated.galleryColumns
             p[Keys.GALLERY_DEFAULT_SORT] = updated.galleryDefaultSort
             p[Keys.GALLERY_AUTO_PLAY_VIDEOS] = updated.galleryAutoPlayVideos
+            p[Keys.AUTO_SHOW_COMPARISON] = updated.autoShowComparisonInViewer
+            p[Keys.GALLERY_BG_INDEX] = updated.galleryEnableBackgroundIndex
             p[Keys.EDITOR_EXPORT_SCALE] = updated.editorDefaultExportScale
             p[Keys.DOC_AUTO_CAPTURE] = updated.docAutoCapture
             p[Keys.DOC_PAGE_DETECTION] = updated.docPageDetection
@@ -251,6 +259,7 @@ class SettingsRepository(private val context: Context) {
             p[Keys.AI_LOW_LIGHT_ENH] = updated.aiLowLightEnhancement
             p[Keys.AI_QUALITY] = updated.aiProcessingQuality.name
             p[Keys.AI_BATTERY_SAVING] = updated.aiBatterySaving
+            p[Keys.AUTO_USE_AI_AS_FINAL] = updated.autoUseAiAsFinal
             p[Keys.FAVOURITE_FILTERS] = updated.favouriteFilterIds
         }
     }
@@ -297,6 +306,8 @@ class SettingsRepository(private val context: Context) {
         galleryColumns = (p[Keys.GALLERY_COLUMNS] ?: 3).coerceIn(2, 5),
         galleryDefaultSort = p[Keys.GALLERY_DEFAULT_SORT] ?: "NEWEST",
         galleryAutoPlayVideos = p[Keys.GALLERY_AUTO_PLAY_VIDEOS] ?: true,
+        autoShowComparisonInViewer = p[Keys.AUTO_SHOW_COMPARISON] ?: true,
+        galleryEnableBackgroundIndex = p[Keys.GALLERY_BG_INDEX] ?: true,
         editorDefaultExportScale = (p[Keys.EDITOR_EXPORT_SCALE] ?: 100).coerceIn(25, 100),
         docAutoCapture = p[Keys.DOC_AUTO_CAPTURE] ?: false,
         docPageDetection = p[Keys.DOC_PAGE_DETECTION] ?: true,
@@ -316,6 +327,7 @@ class SettingsRepository(private val context: Context) {
         aiLowLightEnhancement = p[Keys.AI_LOW_LIGHT_ENH] ?: true,
         aiProcessingQuality = enumOrDefault(p[Keys.AI_QUALITY], AIProcessingQuality.BALANCED),
         aiBatterySaving = p[Keys.AI_BATTERY_SAVING] ?: false,
+        autoUseAiAsFinal = p[Keys.AUTO_USE_AI_AS_FINAL] ?: true,
         favouriteFilterIds = p[Keys.FAVOURITE_FILTERS]
             ?: setOf("film_portra", "cine_teal", "bw_silver", "warm_golden"),
     )

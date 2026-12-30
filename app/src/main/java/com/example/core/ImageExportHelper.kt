@@ -495,6 +495,25 @@ object ImageExportHelper {
         context.startActivity(Intent.createChooser(intent, "Share via MIRA Camera"))
     }
 
+    fun shareMultipleMedia(context: Context, uris: List<Uri>, hasVideo: Boolean = false, hasImage: Boolean = true) {
+        if (uris.isEmpty()) return
+        if (uris.size == 1) {
+            shareMedia(context, uris.first(), isVideo = hasVideo && !hasImage)
+            return
+        }
+        val mime = when {
+            hasVideo && hasImage -> "*/*"
+            hasVideo -> "video/*"
+            else -> "image/*"
+        }
+        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = mime
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "Share ${uris.size} items"))
+    }
+
     fun defaultPicturesRelativePath(): String =
         "${Environment.DIRECTORY_DCIM}/MIRA"
 

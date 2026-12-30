@@ -5,12 +5,10 @@ import android.net.Uri
 import androidx.camera.core.CameraSelector
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.ai.AIPriority
-import com.example.ai.AIScheduler
 import com.example.ai.AIStrengthMode
-import com.example.ai.HardwareCapabilityInspector
 import com.example.ai.LiveSceneHint
-import com.example.ai.MiraAIEngine
+import com.example.ai.PostCaptureAiQueue
+import com.example.ai.PostCaptureAiRequest
 import com.example.ai.SceneClassifier
 import com.example.ai.ThermalAndMemoryMonitor
 import com.example.core.AspectRatioOption
@@ -29,8 +27,6 @@ import com.example.filters.FilterCategory
 import com.example.filters.MiraFilter
 import com.example.filters.MiraFilterCatalog
 import com.example.filters.MiraFilterCatalog.toMiraFilter
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +34,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 data class FocusPointUi(
     val x: Float,
@@ -113,7 +108,6 @@ data class CameraUiState(
 class CameraViewModel(application: Application) : AndroidViewModel(application) {
 
     val engine = CameraEngine(application)
-    private val aiEngine = MiraAIEngine()
     private val settingsRepo = SettingsRepository(application)
     private val mediaRepo = MediaRepository(application)
     private val dao = MiraDatabase.getInstance(application).miraDao()
@@ -124,7 +118,6 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     private var timerJob: Job? = null
     private var burstJob: Job? = null
     private var toastJob: Job? = null
-    private var postCaptureAiJob: Job? = null
     @Volatile
     private var activeViewportRatio: Float = 0f
 
@@ -150,6 +143,19 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             dao.observeCustomPresets().collect { presets ->
                 _uiState.update { it.copy(customPresets = presets) }
+            }
+        }
+        PostCaptureAiQueue.ensureStarted(application)
+        PostCaptureAiQueue.onTaskCompleted = { _, summary, finalUri, autoFinal ->
+            _uiState.update { curr ->
+                curr.copy(lastCapturedUri = if (autoFinal) finalUri else curr.lastCapturedUri)
+            }
+            val suffix = if (autoFinal) " • set as Final" else " (original kept)"
+            showToast("AI saved • $summary$suffix")
+        }
+        viewModelScope.launch {
+            PostCaptureAiQueue.snapshot.collect { snap ->
+                _uiState.update { it.copy(isAiProcessingPostCapture = snap.isBusy) }
             }
         }
         refreshLastThumbnail()
@@ -602,18 +608,36 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                     showToast("Saved • ${s.activeFilter.name}$statusSuffix")
                 }
 
-                // Launch non-blocking offline AI enhancement in background — original photo stays untouched!
+                // Immediately register original capture in Room BEFORE AI runs so it appears safely in Gallery
                 val aiSettings = s.settings.toAIProcessingSettings()
-                if (!silent && aiSettings.masterMode != AIStrengthMode.OFF && s.mode != ShootingMode.VIDEO) {
-                    enqueuePostCaptureAi(
-                        sourceUri = saved.uri,
-                        aiSettings = aiSettings,
-                        jpegQuality = s.settings.jpegQuality,
-                        format = s.imageFormat,
-                        relativeFolder = s.settings.saveLocationFolder,
-                        preserveExif = s.settings.preserveExif,
-                        stripLocation = !s.settings.savePhotoLocation,
-                        captureTimeMillis = captureTimeMillis,
+                val aiEligible = !silent && aiSettings.masterMode != AIStrengthMode.OFF && s.mode != ShootingMode.VIDEO
+                val captureId = PostCaptureAiQueue.registerOriginalCapture(
+                    context = getApplication(),
+                    originalUri = saved.uri,
+                    captureTimeMillis = captureTimeMillis,
+                    mimeType = if (s.imageFormat == ImageFormatOption.PNG) "image/png" else "image/jpeg",
+                    aiEligible = aiEligible,
+                    skipReason = when {
+                        silent -> "Burst capture"
+                        aiSettings.masterMode == AIStrengthMode.OFF -> "AI mode Off"
+                        else -> ""
+                    },
+                )
+                if (aiEligible) {
+                    PostCaptureAiQueue.enqueue(
+                        context = getApplication(),
+                        request = PostCaptureAiRequest(
+                            captureId = captureId,
+                            originalUri = saved.uri,
+                            aiSettings = aiSettings,
+                            autoUseAiAsFinal = s.settings.autoUseAiAsFinal,
+                            jpegQuality = s.settings.jpegQuality,
+                            format = s.imageFormat,
+                            relativeFolder = s.settings.saveLocationFolder,
+                            preserveExif = s.settings.preserveExif,
+                            stripLocation = !s.settings.savePhotoLocation,
+                            captureTimeMillis = captureTimeMillis,
+                        ),
                     )
                 }
             }.onFailure { err ->
@@ -638,79 +662,11 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun enqueuePostCaptureAi(
-        sourceUri: Uri,
-        aiSettings: com.example.ai.AIProcessingSettings,
-        jpegQuality: Int,
-        format: ImageFormatOption,
-        relativeFolder: String,
-        preserveExif: Boolean,
-        stripLocation: Boolean,
-        captureTimeMillis: Long,
-    ) {
-        if (postCaptureAiJob?.isActive == true) return
-        postCaptureAiJob = viewModelScope.launch {
-            _uiState.update { it.copy(isAiProcessingPostCapture = true) }
-            val outcome = try {
-                AIScheduler.runPrioritized(
-                    priority = AIPriority.P3_POST_CAPTURE_AI,
-                    taskName = "Post-Capture AI Enhance",
-                    dispatcher = Dispatchers.Default,
-                ) {
-                    val hw = HardwareCapabilityInspector.inspect(getApplication())
-                    val health = ThermalAndMemoryMonitor.snapshot.value
-                    val profile = health.activeProfile
-                    val decoded = ImageExportHelper.decodeSampledBitmap(
-                        getApplication(),
-                        sourceUri,
-                        maxDimension = 8192,
-                    ) ?: return@runPrioritized null
-                    val (enhanced, info) = aiEngine.enhanceForCapture(
-                        source = decoded,
-                        settings = aiSettings,
-                        safeTransientBudgetBytes = hw.safeTransientBufferBytes,
-                        forceStripFallback = profile.useStripFallbackAlways,
-                    )
-                    val saved = ImageExportHelper.saveBitmapToMediaStore(
-                        context = getApplication(),
-                        bitmap = enhanced,
-                        format = if (format == ImageFormatOption.PNG) ImageFormatOption.PNG else ImageFormatOption.JPEG,
-                        quality = jpegQuality,
-                        relativeFolder = relativeFolder,
-                        filePrefix = "MIRA_AI",
-                        captureTimeMillis = captureTimeMillis + 1L,
-                        sourceUriForExif = sourceUri,
-                        preserveExif = preserveExif,
-                        stripLocation = stripLocation,
-                    )
-                    if (enhanced !== decoded && !enhanced.isRecycled) enhanced.recycle()
-                    if (!decoded.isRecycled) decoded.recycle()
-                    saved?.uri?.let { it to info }
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                CrashDiagnostics.recordThrowable("PostCaptureAI", t)
-                null
-            }
-            _uiState.update { curr ->
-                curr.copy(
-                    isAiProcessingPostCapture = false,
-                    lastCapturedUri = outcome?.first ?: curr.lastCapturedUri,
-                )
-            }
-            if (outcome != null) {
-                showToast("AI saved • ${outcome.second.summary} (original kept)")
-            }
-        }
-    }
-
     override fun onCleared() {
         super.onCleared()
         timerJob?.cancel()
         burstJob?.cancel()
-        postCaptureAiJob?.cancel()
-        aiEngine.close()
+        PostCaptureAiQueue.onTaskCompleted = null
         engine.release()
     }
 }

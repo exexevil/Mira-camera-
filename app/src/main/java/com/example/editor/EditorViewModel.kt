@@ -17,6 +17,8 @@ import com.example.core.SettingsRepository
 import com.example.data.CustomFilterPresetEntity
 import com.example.data.EditRecipeEntity
 import com.example.data.MiraDatabase
+import com.example.data.PhotoVersionEntity
+import com.example.data.PhotoVersionType
 import com.example.filters.MiraFilter
 import com.example.filters.MiraFilterCatalog
 import com.example.filters.MiraFilterCatalog.toMiraFilter
@@ -50,6 +52,7 @@ data class EditorUiState(
     val settings: MiraSettings = MiraSettings(),
     val toastMessage: String? = null,
     val lastExportedUri: Uri? = null,
+    val linkedVersion: PhotoVersionEntity? = null,
 ) {
     val allFilters: List<MiraFilter>
         get() = MiraFilterCatalog.presets + customPresets.map { it.toMiraFilter() }
@@ -88,6 +91,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update { it.copy(sourceUri = uri, isLoading = true) }
             val proxy = ImageExportHelper.decodeSampledBitmap(getApplication(), uri, maxDimension = 1280)
             val savedEntity = dao.getEditRecipe(uri.toString())
+            val version = dao.findPhotoVersionByAnyUri(uri.toString())
             val initialRecipe = savedEntity?.let { EditRecipe.fromJson(it.recipeJson) } ?: EditRecipe()
             undoStack.clear()
             redoStack.clear()
@@ -99,6 +103,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                     originalPreview = proxy,
                     renderedPreview = proxy,
                     recipe = initialRecipe,
+                    linkedVersion = version,
                     canUndo = false,
                     canRedo = false,
                 )
@@ -108,6 +113,24 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             }
             scheduleRender(initialRecipe)
         }
+    }
+
+    fun switchVersionSource(type: PhotoVersionType) {
+        val version = _uiState.value.linkedVersion ?: return
+        val targetStr = when (type) {
+            PhotoVersionType.ORIGINAL -> version.originalUri
+            PhotoVersionType.AI_EDITED -> version.aiEditedUri ?: return
+            PhotoVersionType.EDITED -> version.latestEditedUri ?: return
+        }
+        val targetUri = Uri.parse(targetStr)
+        if (_uiState.value.sourceUri == targetUri) return
+        loadImage(targetUri)
+        val label = when (type) {
+            PhotoVersionType.ORIGINAL -> "Original"
+            PhotoVersionType.AI_EDITED -> "AI Edited"
+            PhotoVersionType.EDITED -> "Edited Copy"
+        }
+        showToast("Editing $label")
     }
 
     private fun runAiAnalysis(bitmap: Bitmap, currentRecipe: EditRecipe) {
@@ -316,16 +339,18 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         format: ImageFormatOption,
         stripLocation: Boolean,
         shareAfter: Boolean = false,
+        setAsFinal: Boolean = true,
     ) {
         val uri = _uiState.value.sourceUri ?: return
         val recipe = _uiState.value.recipe
         val presets = _uiState.value.customPresets
         val folder = _uiState.value.settings.saveLocationFolder
         val preserveExif = _uiState.value.settings.preserveExif
+        val linked = _uiState.value.linkedVersion
 
         viewModelScope.launch {
             _uiState.update { it.copy(isExporting = true) }
-            val saved = withContext(Dispatchers.IO) {
+            val (saved, updatedVersion) = withContext(Dispatchers.IO) {
                 // Always save non-destructive recipe locally so user can re-edit later
                 dao.saveEditRecipe(
                     EditRecipeEntity(
@@ -335,7 +360,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 )
                 val maxDim = (3600 * (scalePercent.coerceIn(25, 100) / 100f)).toInt().coerceAtLeast(800)
                 val fullSrc = ImageExportHelper.decodeSampledBitmap(getApplication(), uri, maxDimension = maxDim)
-                    ?: return@withContext null
+                    ?: return@withContext null to linked
                 val exportAnalysis = if (recipe.toAIEditorOverrides().hasAnyActive) {
                     _uiState.value.aiAnalysis ?: aiEngine.analyze(fullSrc, AIProcessingQuality.BALANCED, enableSegmentation = true)
                 } else {
@@ -362,13 +387,28 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 )
                 if (processed !== fullSrc) processed.recycle()
                 fullSrc.recycle()
-                exportedResult?.uri
+                val outUri = exportedResult?.uri
+                var nextVersion = linked
+                if (outUri != null && linked != null) {
+                    dao.attachEditedVersion(
+                        captureId = linked.captureId,
+                        editedUri = outUri.toString(),
+                        selectAsFinal = setAsFinal,
+                    )
+                    nextVersion = dao.getPhotoVersionById(linked.captureId)
+                }
+                outUri to nextVersion
             }
             _uiState.update {
                 it.copy(
                     isExporting = false,
                     lastExportedUri = saved,
-                    toastMessage = if (saved != null) "Saved copy to $folder" else "Export failed",
+                    linkedVersion = updatedVersion,
+                    toastMessage = when {
+                        saved == null -> "Export failed"
+                        updatedVersion != null && setAsFinal -> "Saved & set as Final"
+                        else -> "Saved copy to $folder"
+                    },
                 )
             }
             if (shareAfter && saved != null) {

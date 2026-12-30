@@ -204,11 +204,10 @@ Every preset in `MiraFilterCatalog.kt` uses a **unified `ColorMatrix` pipeline**
 ### 04 · Gallery & Non-Destructive Editor
 
 #### Built-In MediaStore Gallery (`com.example.gallery`)
-- **Chronological Timeline & Tabs:** Date-grouped (`Today`, `Yesterday`, month/year) with instant filtering across **All**, **Photos**, **Videos**, **Documents**, **Albums**, **Favourites**, **Recent**, and **Edited**.
-- **Flexible Layouts:** Switch between **Grid** and **Masonry**, pinch to resize **2–5 columns**, search by name, sort (`Newest`, `Oldest`, `Largest`, `Name`), and long-press for multi-selection actions.
-- **Zero-Permission Import:** Integrates Android's **Photo Picker** alongside scoped Android 13/14+ media permissions (`READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_VISUAL_USER_SELECTED`).
-- **Full-Screen Media Viewer:** URI-keyed `HorizontalPager` swipe, pinch-to-zoom, double-tap zoom reset, pull-down dismiss, lifecycle-safe inline `VideoView` MP4 playback (with scrubber, error listener, and off-screen pause), **Original vs AI Enhanced** badge, **verified EXIF bottom sheet** (separate Capture Date, Time with UTC offset, Format, Dimensions, Altitude, GPS timestamp, and an **Open Location in Maps** action shown *only* when real GPS coordinates exist).
-- **Performance:** Uses precomputed `uriToIndex` maps to eliminate `O(N²)` lookups on large libraries.
+- **Chronological Timeline & Destinations:** Bottom navigation across **Timeline**, **Albums** (custom albums CRUD + folder albums + smart collections), **Documents**, and **Trash** (Android 11+ system Trash/Restore/Delete via `createTrashRequest`/`createDeleteRequest`), with incremental paged loading, `ContentObserver` auto-refresh, and API 34+ partial media access banner.
+- **Flexible Layouts & Batch Actions:** Switch between **Grid** and **Masonry**, pinch to resize **2–5 columns**, search by name/date/tag/advisory, persisted sort order (`Newest`, `Oldest`, `Largest`, `Name`), multi-selection batch favourite/album/share (`ACTION_SEND_MULTIPLE`)/trash, and bounded on-device exact + `dHash` similar-photo duplicate review.
+- **Original + AI Edited Version Workflow (`Room v3`, `PostCaptureAiQueue`):** Sequential non-dropping FIFO AI queue registers every original immediately so it appears before AI completes. Managed capture pairs collapse into one timeline item showing the selected Final version (auto-selecting AI when `autoUseAiAsFinal` is ON, default ON) while always preserving originals.
+- **Full-Screen Media Viewer:** URI-keyed `HorizontalPager` swipe, pinch-to-zoom, double-tap zoom reset, pull-down dismiss, lifecycle-safe inline `VideoView` MP4 playback, **before/after slider & side-by-side version comparison**, explicit **Use as Final** pills, AI processing/retry banners, edit version chooser, safe pair deletion, quality advisories/tags, and **verified EXIF bottom sheet**.
 
 #### Non-Destructive Photo Editor (`com.example.editor`)
 - **Crop & Transform:** `Free`, `Original`, `1:1`, `4:3`, `3:2`, `16:9`, and `4:5` presets; 90° rotate, horizontal/vertical flip, and fine straighten slider.
@@ -262,7 +261,7 @@ Located in `com.example.documents` and surfaced directly under **Gallery → Doc
 - **`HardwareCapabilityInspector`:** Honest runtime readout of ABI, CPU cores, RAM/heap budget, GLES/Vulkan flags, and Camera2 capabilities (no guessed chipset labels).
 - **`ThermalAndMemoryMonitor`:** API 29+ thermal status listener, API 30+ rate-limited `getThermalHeadroom` (`≥ 3.5s` interval using official `0.0 = cool, 1.0 = limit` semantics), Battery Saver receiver, and `ComponentCallbacks2.onTrimMemory` Coil trimming (`android:largeHeap="true"` deliberately removed; Coil bounded to `18%` heap / `64 MB` disk cache).
 - **Bounded `AIScheduler` (P0–P4 Priority):** Keeps critical shutter saving (`P0`) completely unblocked by heavy background AI (`P3`) and PDF/export tasks (`P4`), always rethrowing `CancellationException`.
-- **11-Category Settings & Local Diagnostics:** Persistent `DataStore Preferences` covering Camera, Overlays, Filters, Gallery, Editor, Smart AI, Documents, Gestures, Haptics, Privacy, and local-only `CrashDiagnostics` ring buffer + API 30+ `ApplicationExitInfo` viewer.
+- **Modular Searchable Settings Hub & Local Diagnostics:** Split into a searchable hub and 13 focused category files under `com.example.settings`, backed by persistent `DataStore Preferences` (including `autoUseAiAsFinal`, `galleryDefaultSort`, `autoShowComparisonInViewer`, and `galleryEnableBackgroundIndex`), plus local-only `CrashDiagnostics` ring buffer + API 30+ `ApplicationExitInfo` viewer.
 
 ---
 

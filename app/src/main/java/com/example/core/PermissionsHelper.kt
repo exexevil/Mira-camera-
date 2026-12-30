@@ -50,7 +50,13 @@ object PermissionsHelper {
         }
     }
 
-    fun hasAnyMediaAccess(context: Context): Boolean {
+    enum class MediaAccessState {
+        NONE,
+        PARTIAL_SELECTED,
+        FULL,
+    }
+
+    fun mediaAccessState(context: Context): MediaAccessState {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val images = ContextCompat.checkSelfPermission(
                 context,
@@ -68,12 +74,25 @@ object PermissionsHelper {
             } else {
                 false
             }
-            images || videos || partial
+            when {
+                images && videos -> MediaAccessState.FULL
+                images || videos -> MediaAccessState.FULL
+                partial -> MediaAccessState.PARTIAL_SELECTED
+                else -> MediaAccessState.NONE
+            }
         } else {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.READ_EXTERNAL_STORAGE
-            ) == PackageManager.PERMISSION_GRANTED
+            if (ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.READ_EXTERNAL_STORAGE
+                ) == PackageManager.PERMISSION_GRANTED
+            ) {
+                MediaAccessState.FULL
+            } else {
+                MediaAccessState.NONE
+            }
         }
     }
+
+    fun hasAnyMediaAccess(context: Context): Boolean =
+        mediaAccessState(context) != MediaAccessState.NONE
 }

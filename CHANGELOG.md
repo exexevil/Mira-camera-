@@ -4,6 +4,14 @@ All notable changes to **MIRA Camera** will be documented in this file.
 
 ## [Unreleased]
 
+### Android application — Gallery, Versioning, Shutter Dock & Modular Settings
+- **Rebuilt Gallery (`com.example.gallery`, `MediaRepository`)**: Added incremental paged MediaStore loading, `ContentObserver` auto-refresh, API 34+ partial media access (`READ_MEDIA_VISUAL_USER_SELECTED`) banner, multi-volume queries, custom albums CRUD, smart collections, system Trash/Restore/Delete (`createTrashRequest`/`createDeleteRequest`), persisted sort order, batch `ACTION_SEND_MULTIPLE` sharing, and bounded on-device duplicate/similar (`dHash` + 256 KB SHA-256) and quality-advisory scanning.
+- **Original + AI Edited Version Workflow (`MiraDatabase` v3, `PostCaptureAiQueue`)**: Added non-destructive `MIGRATION_2_3` with `photo_versions`, `custom_albums`, `album_media`, `media_index_meta`, and `media_intelligence`. Replaced the single-job dropping post-capture AI call in `CameraViewModel` with a sequential FIFO queue registering every original immediately and optionally setting AI output as Final (`autoUseAiAsFinal`, default ON) while always preserving originals.
+- **Upgraded Media Viewer & Editor Integration**: Added before/after slider & side-by-side comparison, explicit Final version selection, AI processing/retry banners, safe pair delete dialog, edit source chooser, and version-linked export with `"Set as Final version"` toggle inside the Editor.
+- **Camera Shutter Dock Layout Fix**: Anchored the shutter button independently at `Alignment.Center` inside a `BoxWithConstraints` with `displayCutout` insets so unequal side controls never shift the shutter horizontally.
+- **Modular Settings Architecture**: Split the monolithic `SettingsScreen.kt` into a searchable Category Hub and 13 focused category files under `com.example.settings`, preserving all existing DataStore keys and adding `autoUseAiAsFinal`, `galleryDefaultSort`, `autoShowComparisonInViewer`, and `galleryEnableBackgroundIndex`.
+- **Tests**: Added `GalleryAndVersionTests.kt` (unit & Robolectric `@Config(sdk = [36])`) covering `MIGRATION_2_3`, `PhotoVersionEntity` lifecycle, custom album cascades, logical pair collapsing/sorting, `MediaIntelligenceEngine`, and Settings search keywords.
+
 ### Website and public presentation
 - Rebuilt the GitHub Pages website as a photography-led editorial product experience with responsive navigation, accessible motion, refined typography and a warm ivory / forest visual system.
 - Separated genuine MIRA application screenshots from illustrative photography throughout the website and README.

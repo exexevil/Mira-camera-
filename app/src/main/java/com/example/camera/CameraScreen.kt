@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -950,115 +951,132 @@ fun CameraScreen(
 
             Spacer(Modifier.height(8.dp))
 
-            // Primary Shutter Dock
-            Row(
+            // Primary Shutter Dock: Shutter is independently centered so unequal left/right controls never shift it.
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                    .windowInsetsPadding(WindowInsets.displayCutout)
+                    .padding(horizontal = 16.dp),
             ) {
-                // Gallery Thumbnail (supports swipe up to open Gallery)
-                Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MiraGlassDark)
-                        .border(1.dp, MiraGlassBorder, RoundedCornerShape(14.dp))
-                        .testTag("gallery_thumb_button")
-                        .clickable(onClick = onOpenGallery)
-                        .pointerInput(Unit) {
-                            detectVerticalDragGestures { _, dragAmount ->
-                                if (dragAmount < -18f) onOpenGallery()
-                            }
-                        },
-                    contentAlignment = Alignment.Center,
+                val compact = maxWidth < 340.dp
+                val sideGap = if (compact) 2.dp else 8.dp
+                val thumbVisual = if (compact) 46.dp else 52.dp
+                val sideVisual = if (compact) 42.dp else 44.dp
+
+                // Left control group: Gallery thumbnail + Filter drawer toggle
+                Row(
+                    modifier = Modifier.align(Alignment.CenterStart),
+                    horizontalArrangement = Arrangement.spacedBy(sideGap),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (state.lastCapturedUri != null) {
-                        AsyncImage(
-                            model = state.lastCapturedUri,
-                            contentDescription = "Open MIRA Gallery",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(thumbVisual)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MiraGlassDark)
+                            .border(1.dp, MiraGlassBorder, RoundedCornerShape(14.dp))
+                            .testTag("gallery_thumb_button")
+                            .clickable(onClick = onOpenGallery)
+                            .pointerInput(Unit) {
+                                detectVerticalDragGestures { _, dragAmount ->
+                                    if (dragAmount < -18f) onOpenGallery()
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (state.lastCapturedUri != null) {
+                            AsyncImage(
+                                model = state.lastCapturedUri,
+                                contentDescription = "Open MIRA Gallery",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.PhotoLibrary,
+                                contentDescription = "Open MIRA Gallery",
+                                tint = MiraTextPrimary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+
+                    MiraGlassIconButton(
+                        icon = Icons.Outlined.AutoAwesome,
+                        contentDescription = "Toggle live filters",
+                        selected = state.showFilterDrawer || !isOriginalFilter,
+                        visualSize = sideVisual,
+                        tag = "filters_button",
+                        onClick = {
+                            viewModel.toggleFilterDrawer()
+                            MiraHaptics.tick(context, state.settings.enableHaptics)
+                        },
+                    )
+                }
+
+                // Precision Shutter Button anchored strictly to horizontal center
+                Box(modifier = Modifier.align(Alignment.Center)) {
+                    ShutterButton(
+                        isVideoMode = state.mode == ShootingMode.VIDEO,
+                        isRecording = state.isRecording,
+                        isCapturing = state.isCapturing,
+                        burstCount = state.burstCount,
+                        onClick = {
+                            MiraHaptics.shutter(context, state.settings.enableHaptics)
+                            viewModel.onPrimaryShutterClick()
+                        },
+                        onLongPressStart = {
+                            MiraHaptics.lock(context, state.settings.enableHaptics)
+                            viewModel.startBurstCapture()
+                        },
+                        onLongPressEnd = { viewModel.stopBurstCapture() },
+                    )
+                }
+
+                // Right control group: Pro/Video Pause-Resume + Front/Rear Camera Switch
+                Row(
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    horizontalArrangement = Arrangement.spacedBy(sideGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (state.mode == ShootingMode.VIDEO && state.isRecording) {
+                        MiraGlassIconButton(
+                            icon = if (state.isRecordingPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                            contentDescription = if (state.isRecordingPaused) "Resume recording" else "Pause recording",
+                            selected = state.isRecordingPaused,
+                            visualSize = sideVisual,
+                            onClick = {
+                                viewModel.toggleVideoPause()
+                                MiraHaptics.tick(context, state.settings.enableHaptics)
+                            },
                         )
                     } else {
-                        Icon(
-                            imageVector = Icons.Outlined.PhotoLibrary,
-                            contentDescription = "Open MIRA Gallery",
-                            tint = MiraTextPrimary,
-                            modifier = Modifier.size(22.dp),
+                        MiraGlassIconButton(
+                            icon = Icons.Outlined.Straighten,
+                            contentDescription = "Toggle Pro controls",
+                            selected = state.showProPanel,
+                            visualSize = sideVisual,
+                            tag = "pro_button",
+                            onClick = {
+                                viewModel.toggleProPanel()
+                                MiraHaptics.tick(context, state.settings.enableHaptics)
+                            },
                         )
                     }
-                }
 
-                // Filter Drawer toggle
-                MiraGlassIconButton(
-                    icon = Icons.Outlined.AutoAwesome,
-                    contentDescription = "Toggle live filters",
-                    selected = state.showFilterDrawer || !isOriginalFilter,
-                    visualSize = 44.dp,
-                    tag = "filters_button",
-                    onClick = {
-                        viewModel.toggleFilterDrawer()
-                        MiraHaptics.tick(context, state.settings.enableHaptics)
-                    },
-                )
-
-                // Precision Shutter Button (Tap for photo/video, Hold for burst)
-                ShutterButton(
-                    isVideoMode = state.mode == ShootingMode.VIDEO,
-                    isRecording = state.isRecording,
-                    isCapturing = state.isCapturing,
-                    burstCount = state.burstCount,
-                    onClick = {
-                        MiraHaptics.shutter(context, state.settings.enableHaptics)
-                        viewModel.onPrimaryShutterClick()
-                    },
-                    onLongPressStart = {
-                        MiraHaptics.lock(context, state.settings.enableHaptics)
-                        viewModel.startBurstCapture()
-                    },
-                    onLongPressEnd = { viewModel.stopBurstCapture() },
-                )
-
-                // Video Pause/Resume OR Pro Controls toggle
-                if (state.mode == ShootingMode.VIDEO && state.isRecording) {
                     MiraGlassIconButton(
-                        icon = if (state.isRecordingPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                        contentDescription = if (state.isRecordingPaused) "Resume recording" else "Pause recording",
-                        selected = state.isRecordingPaused,
-                        visualSize = 44.dp,
+                        icon = Icons.Filled.Cameraswitch,
+                        contentDescription = "Switch camera lens",
+                        visualSize = if (compact) 44.dp else 48.dp,
+                        iconSize = 22.dp,
+                        tag = "switch_camera_button",
                         onClick = {
-                            viewModel.toggleVideoPause()
-                            MiraHaptics.tick(context, state.settings.enableHaptics)
-                        },
-                    )
-                } else {
-                    MiraGlassIconButton(
-                        icon = Icons.Outlined.Straighten,
-                        contentDescription = "Toggle Pro controls",
-                        selected = state.showProPanel,
-                        visualSize = 44.dp,
-                        tag = "pro_button",
-                        onClick = {
-                            viewModel.toggleProPanel()
+                            viewModel.toggleLensFacing()
                             MiraHaptics.tick(context, state.settings.enableHaptics)
                         },
                     )
                 }
-
-                // Front / Rear Camera Switch
-                MiraGlassIconButton(
-                    icon = Icons.Filled.Cameraswitch,
-                    contentDescription = "Switch camera lens",
-                    visualSize = 48.dp,
-                    iconSize = 22.dp,
-                    tag = "switch_camera_button",
-                    onClick = {
-                        viewModel.toggleLensFacing()
-                        MiraHaptics.tick(context, state.settings.enableHaptics)
-                    },
-                )
             }
         }
     }
