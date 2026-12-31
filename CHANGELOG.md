@@ -4,6 +4,12 @@ All notable changes to **MIRA Camera** will be documented in this file.
 
 ## [Unreleased]
 
+### Android reliability and Google Photos upload queue
+- Refresh camera and microphone permission state when returning from Android Settings, preventing a stale camera-permission gate.
+- Recycle intermediate capture bitmaps and remove temporary camera files on success, cancellation, and failure; treat MediaStore publish failures as failed exports.
+- Schedule the earliest finite Google Photos upload retry after transient item failures and quota backoff, while excluding permanent-failure sentinel timestamps.
+- Reduce duplicate APK copies in the Actions artifact and correct the README privacy badge to disclose local AI with opt-in cloud backup.
+
 ### Android application — Gallery, Versioning, Shutter Dock & Modular Settings
 - **Rebuilt Gallery (`com.example.gallery`, `MediaRepository`)**: Added incremental paged MediaStore loading, `ContentObserver` auto-refresh, API 34+ partial media access (`READ_MEDIA_VISUAL_USER_SELECTED`) banner, multi-volume queries, custom albums CRUD, smart collections, system Trash/Restore/Delete (`createTrashRequest`/`createDeleteRequest`), persisted sort order, batch `ACTION_SEND_MULTIPLE` sharing, and bounded on-device duplicate/similar (`dHash` + 256 KB SHA-256) and quality-advisory scanning.
 - **Original + AI Edited Version Workflow (`MiraDatabase` v3, `PostCaptureAiQueue`)**: Added non-destructive `MIGRATION_2_3` with `photo_versions`, `custom_albums`, `album_media`, `media_index_meta`, and `media_intelligence`. Replaced the single-job dropping post-capture AI call in `CameraViewModel` with a sequential FIFO queue registering every original immediately and optionally setting AI output as Final (`autoUseAiAsFinal`, default ON) while always preserving originals.

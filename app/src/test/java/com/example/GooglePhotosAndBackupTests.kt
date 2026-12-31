@@ -518,6 +518,68 @@ class GooglePhotosAndBackupTests {
         }
     }
 
+    @Test
+    fun `next upload retry query skips permanent and paused rows and returns earliest finite retry`() = runBlocking {
+        val db = inMemoryDb()
+        try {
+            val dao = db.miraDao()
+            val now = 1_000_000L
+            val neverRetryAt = Long.MAX_VALUE / 2
+
+            dao.upsertUpload(
+                GooglePhotosUploadEntity(
+                    localUri = "content://retry/later",
+                    mimeType = "image/jpeg",
+                    displayName = "later.jpg",
+                    state = GooglePhotosUploadState.FAILED.name,
+                    nextRetryAtMs = now + 90_000L,
+                )
+            )
+            dao.upsertUpload(
+                GooglePhotosUploadEntity(
+                    localUri = "content://retry/soon",
+                    mimeType = "image/jpeg",
+                    displayName = "soon.jpg",
+                    state = GooglePhotosUploadState.FAILED.name,
+                    nextRetryAtMs = now + 30_000L,
+                )
+            )
+            dao.upsertUpload(
+                GooglePhotosUploadEntity(
+                    localUri = "content://retry/permanent",
+                    mimeType = "image/jpeg",
+                    displayName = "permanent.jpg",
+                    state = GooglePhotosUploadState.FAILED.name,
+                    nextRetryAtMs = neverRetryAt,
+                )
+            )
+            dao.upsertUpload(
+                GooglePhotosUploadEntity(
+                    localUri = "content://retry/paused",
+                    mimeType = "image/jpeg",
+                    displayName = "paused.jpg",
+                    state = GooglePhotosUploadState.PAUSED.name,
+                    nextRetryAtMs = now + 10_000L,
+                )
+            )
+
+            assertEquals(now + 30_000L, dao.getNextRetryAtMs(now, neverRetryAt))
+            assertTrue(dao.getPendingUploads(nowMs = now, limit = 1).isEmpty())
+
+            dao.updateUploadState(
+                uri = "content://retry/soon",
+                state = GooglePhotosUploadState.WAITING.name,
+                nextRetryAtMs = now,
+                updatedAtMs = now,
+            )
+
+            assertEquals("content://retry/soon", dao.getPendingUploads(nowMs = now, limit = 1).single().localUri)
+            assertEquals(now + 90_000L, dao.getNextRetryAtMs(now, neverRetryAt))
+        } finally {
+            db.close()
+        }
+    }
+
     private fun inMemoryDb(): MiraDatabase =
         Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), MiraDatabase::class.java)
             .allowMainThreadQueries()

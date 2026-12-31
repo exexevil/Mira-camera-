@@ -467,6 +467,21 @@ interface MiraDao {
     )
     suspend fun getPendingUploads(nowMs: Long = System.currentTimeMillis(), limit: Int = 50): List<GooglePhotosUploadEntity>
 
+    /**
+     * Earliest scheduled retry for upload rows that can be retried automatically.
+     * Sentinel timestamps (Long.MAX_VALUE / 2) mark permanent/unsupported failures
+     * and are deliberately excluded from WorkManager scheduling.
+     */
+    @Query(
+        """
+        SELECT MIN(nextRetryAtMs) FROM google_photos_uploads
+        WHERE state IN ('WAITING', 'FAILED')
+          AND nextRetryAtMs > :nowMs
+          AND nextRetryAtMs < :neverRetryAtMs
+        """
+    )
+    suspend fun getNextRetryAtMs(nowMs: Long, neverRetryAtMs: Long): Long?
+
     @Query("SELECT * FROM google_photos_uploads WHERE state = 'UPLOADED' AND localUri = :uri LIMIT 1")
     suspend fun getUploadedRecord(uri: String): GooglePhotosUploadEntity?
 

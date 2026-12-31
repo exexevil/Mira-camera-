@@ -5,7 +5,9 @@ import android.net.Uri
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.core.SettingsRepository
+import com.example.core.MiraSettings
 import com.example.data.GooglePhotosUploadState
+import com.example.data.MiraDao
 import com.example.data.MiraDatabase
 import kotlinx.coroutines.flow.first
 
@@ -80,11 +82,7 @@ class GooglePhotosUploadWorker(
 
         return when (outcome) {
             is ProcessBatchOutcome.Completed -> {
-                // If additional items remain ready, schedule follow-up batch immediately
-                val remaining = dao.getPendingUploads(limit = 1)
-                if (remaining.isNotEmpty()) {
-                    repository.scheduleUploadWork(context, settings)
-                }
+                scheduleNextBatchIfNeeded(context, settings, repository, dao)
                 Result.success()
             }
             is ProcessBatchOutcome.RetryLater -> {
@@ -92,7 +90,39 @@ class GooglePhotosUploadWorker(
                 Result.success()
             }
             is ProcessBatchOutcome.NeedsAuth -> Result.failure()
-            is ProcessBatchOutcome.Stopped -> Result.failure()
+            is ProcessBatchOutcome.Stopped -> {
+                // Quota limits are recorded with a future retry time; resume when eligible.
+                scheduleNextBatchIfNeeded(context, settings, repository, dao)
+                Result.success()
+            }
         }
+    }
+
+    /**
+     * Continues immediately when more rows are ready, otherwise schedules the earliest
+     * finite retry timestamp. Permanent failures use a sentinel and are not rescheduled.
+     */
+    private suspend fun scheduleNextBatchIfNeeded(
+        context: Context,
+        settings: MiraSettings,
+        repository: GooglePhotosUploadRepository,
+        dao: MiraDao,
+    ) {
+        val nowMs = System.currentTimeMillis()
+        if (dao.getPendingUploads(nowMs = nowMs, limit = 1).isNotEmpty()) {
+            repository.scheduleUploadWork(context, settings)
+            return
+        }
+
+        val nextRetryAtMs = dao.getNextRetryAtMs(
+            nowMs = nowMs,
+            neverRetryAtMs = Long.MAX_VALUE / 2,
+        ) ?: return
+
+        repository.scheduleUploadWork(
+            context = context,
+            settings = settings,
+            initialDelayMs = (nextRetryAtMs - nowMs).coerceAtLeast(0L),
+        )
     }
 }
