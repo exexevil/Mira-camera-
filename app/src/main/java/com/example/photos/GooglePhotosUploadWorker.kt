@@ -27,7 +27,14 @@ class GooglePhotosUploadWorker(
         val repository = GooglePhotosUploadRepository.getInstance(context)
         val authManager = repository.getAuthManager()
 
-        val pending = dao.getPendingUploads(limit = GooglePhotosConstants.MAX_BATCH_CREATE_SIZE)
+        // Recover rows left in UPLOADING by a process death or a stopped Worker.
+        // Unique work guarantees that a new worker owns this queue exclusively.
+        val nowMs = System.currentTimeMillis()
+        dao.recoverInterruptedUploads(nowMs)
+        val pending = dao.getPendingUploads(
+            nowMs = nowMs,
+            limit = GooglePhotosConstants.MAX_BATCH_CREATE_SIZE,
+        )
         if (pending.isEmpty()) return Result.success()
 
         if (!settings.googlePhotosAccountConnected) {

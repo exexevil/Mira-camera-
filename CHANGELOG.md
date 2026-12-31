@@ -7,7 +7,7 @@ All notable changes to **MIRA Camera** will be documented in this file.
 ### Android reliability and Google Photos upload queue
 - Refresh camera and microphone permission state when returning from Android Settings, preventing a stale camera-permission gate.
 - Recycle intermediate capture bitmaps and remove temporary camera files on success, cancellation, and failure; treat MediaStore publish failures as failed exports.
-- Schedule finite Google Photos upload retries after transient item failures and quota backoff; restore all in-flight rows from `UPLOADING` when an early auth/rate-limit/quota response interrupts a batch.
+- Schedule finite Google Photos upload retries after transient item failures and quota backoff; restore in-flight rows after early API errors or Worker/process interruption without unpausing intentional pauses.
 - Reduce duplicate APK copies in the Actions artifact and correct the README privacy badge to disclose local AI with opt-in cloud backup.
 
 ### Android application — Gallery, Versioning, Shutter Dock & Modular Settings

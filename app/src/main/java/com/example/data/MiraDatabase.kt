@@ -482,6 +482,24 @@ interface MiraDao {
     )
     suspend fun getNextRetryAtMs(nowMs: Long, neverRetryAtMs: Long): Long?
 
+    /**
+     * A new unique upload worker can only start after the previous unique run has stopped.
+     * Any row still marked UPLOADING is therefore an interrupted attempt and can be retried.
+     * PAUSED rows are deliberately left untouched.
+     */
+    @Query(
+        """
+        UPDATE google_photos_uploads
+        SET state = 'FAILED',
+            errorMessage = 'Previous upload attempt was interrupted; retrying.',
+            retryCount = retryCount + 1,
+            nextRetryAtMs = :nowMs,
+            updatedAtMs = :nowMs
+        WHERE state = 'UPLOADING'
+        """
+    )
+    suspend fun recoverInterruptedUploads(nowMs: Long = System.currentTimeMillis())
+
     @Query("SELECT * FROM google_photos_uploads WHERE state = 'UPLOADED' AND localUri = :uri LIMIT 1")
     suspend fun getUploadedRecord(uri: String): GooglePhotosUploadEntity?
 

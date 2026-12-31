@@ -607,6 +607,51 @@ class GooglePhotosAndBackupTests {
     }
 
     @Test
+    fun `worker startup recovers interrupted uploads without unpausing intentional pauses`() = runBlocking {
+        val db = inMemoryDb()
+        try {
+            val dao = db.miraDao()
+            val now = 3_000_000L
+            dao.upsertUpload(
+                GooglePhotosUploadEntity(
+                    localUri = "content://recover/interrupted",
+                    mimeType = "image/jpeg",
+                    displayName = "interrupted.jpg",
+                    state = GooglePhotosUploadState.UPLOADING.name,
+                    retryCount = 2,
+                    nextRetryAtMs = 0L,
+                    updatedAtMs = now - 30_000L,
+                )
+            )
+            dao.upsertUpload(
+                GooglePhotosUploadEntity(
+                    localUri = "content://recover/paused",
+                    mimeType = "image/jpeg",
+                    displayName = "paused.jpg",
+                    state = GooglePhotosUploadState.PAUSED.name,
+                    retryCount = 1,
+                    nextRetryAtMs = 0L,
+                    updatedAtMs = now - 30_000L,
+                )
+            )
+
+            dao.recoverInterruptedUploads(now)
+
+            val recovered = dao.getUploadByUri("content://recover/interrupted")!!
+            assertEquals(GooglePhotosUploadState.FAILED, recovered.stateEnum)
+            assertEquals(3, recovered.retryCount)
+            assertEquals(now, recovered.nextRetryAtMs)
+            assertTrue(recovered.errorMessage.contains("interrupted", ignoreCase = true))
+
+            val paused = dao.getUploadByUri("content://recover/paused")!!
+            assertEquals(GooglePhotosUploadState.PAUSED, paused.stateEnum)
+            assertEquals(1, paused.retryCount)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     fun `next upload retry query skips permanent and paused rows and returns earliest finite retry`() = runBlocking {
         val db = inMemoryDb()
         try {
