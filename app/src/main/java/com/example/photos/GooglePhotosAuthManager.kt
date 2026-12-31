@@ -125,16 +125,12 @@ class GooglePhotosAuthManager {
                     "Network error while contacting Google authorization."
                 )
                 CommonStatusCodes.API_NOT_CONNECTED,
-                CommonStatusCodes.SERVICE_DISABLED,
-                CommonStatusCodes.SERVICE_VERSION_UPDATE_REQUIRED,
                 -> GooglePhotosAuthOutcome.SetupRequired(
                     "Google Play Services authorization is unavailable on this device."
                 )
                 else -> {
                     val raw = error.message.orEmpty()
-                    if (raw.contains("10") || raw.contains("DEVELOPER_ERROR", ignoreCase = true) ||
-                        raw.contains("unregistered", ignoreCase = true)
-                    ) {
+                    if (raw.contains("unregistered", ignoreCase = true)) {
                         GooglePhotosAuthOutcome.SetupRequired(
                             "Requires Google Photos API setup in Google Cloud Console."
                         )

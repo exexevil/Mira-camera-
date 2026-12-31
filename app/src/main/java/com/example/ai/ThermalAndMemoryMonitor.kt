@@ -168,6 +168,7 @@ object ThermalAndMemoryMonitor {
     /**
      * Pure profile resolver so thermal and memory downgrade logic is directly unit-testable.
      */
+    @Suppress("DEPRECATION")
     fun resolveProfile(
         mode: AIPerformanceMode,
         tier: DeviceTier,

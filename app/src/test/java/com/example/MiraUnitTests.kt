@@ -424,6 +424,38 @@ class MiraUnitTests {
                 memoryPressureLevel = 0,
             )
         )
+
+        // UI-hidden and background callbacks are cache-pressure signals, not
+        // active foreground low-memory pressure for AI inference quality.
+        listOf(20, 40, 60, 80).forEach { backgroundLevel ->
+            assertEquals(
+                "Background trim level $backgroundLevel must not lock the app into LOW_MEMORY",
+                AdaptiveQualityProfile.BALANCED,
+                ThermalAndMemoryMonitor.resolveProfile(
+                    mode = AIPerformanceMode.BALANCED,
+                    tier = DeviceTier.BALANCED,
+                    thermalState = ThermalStateLabel.NORMAL,
+                    thermalHeadroom = Float.NaN,
+                    isBatterySaver = false,
+                    memoryPressureLevel = backgroundLevel,
+                )
+            )
+        }
+
+        listOf(10, 15).forEach { foregroundPressure ->
+            assertEquals(
+                "Foreground trim level $foregroundPressure should enable LOW_MEMORY safeguards",
+                AdaptiveQualityProfile.LOW_MEMORY,
+                ThermalAndMemoryMonitor.resolveProfile(
+                    mode = AIPerformanceMode.BALANCED,
+                    tier = DeviceTier.BALANCED,
+                    thermalState = ThermalStateLabel.NORMAL,
+                    thermalHeadroom = Float.NaN,
+                    isBatterySaver = false,
+                    memoryPressureLevel = foregroundPressure,
+                )
+            )
+        }
     }
 
     @Test

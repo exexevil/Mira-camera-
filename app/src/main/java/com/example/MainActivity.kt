@@ -182,6 +182,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        ThermalAndMemoryMonitor.onAppForeground()
+    }
+
+    @Suppress("DEPRECATION")
     @Deprecated("Overrides ComponentCallbacks2.onTrimMemory for proactive cache trimming")
     override fun onTrimMemory(level: Int) {
         @Suppress("DEPRECATION")

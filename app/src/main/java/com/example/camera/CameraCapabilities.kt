@@ -12,8 +12,9 @@ import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
 import androidx.camera.extensions.ExtensionMode
 import androidx.camera.extensions.ExtensionsManager
+import androidx.camera.video.DynamicRange
 import androidx.camera.video.Quality
-import androidx.camera.video.QualitySelector
+import androidx.camera.video.Recorder
 
 enum class ShootingMode(val label: String) {
     PHOTO("Photo"),
@@ -132,7 +133,7 @@ object CameraCapabilityInspector {
         }
 
         val supportedQualities = runCatching {
-            QualitySelector.getSupportedQualities(cameraInfo).mapNotNull { q ->
+            Recorder.getVideoCapabilities(cameraInfo).getSupportedQualities(DynamicRange.SDR).mapNotNull { q ->
                 when (q) {
                     Quality.UHD -> "UHD 4K"
                     Quality.FHD -> "FHD"

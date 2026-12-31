@@ -516,7 +516,7 @@ object ImageExportHelper {
                     cameraMake = exif.getAttribute(ExifInterface.TAG_MAKE),
                     cameraModel = exif.getAttribute(ExifInterface.TAG_MODEL),
                     iso = exif.getAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY)
-                        ?: exif.getAttribute(ExifInterface.TAG_ISO_SPEED_RATINGS),
+                        ?: exif.getAttribute("ISOSpeedRatings"), // Legacy EXIF compatibility; use the modern tag above when present.
                     exposureTime = formattedExp,
                     aperture = exif.getAttribute(ExifInterface.TAG_F_NUMBER)?.let { "f/$it" },
                     focalLength = exif.getAttributeDouble(ExifInterface.TAG_FOCAL_LENGTH, -1.0)

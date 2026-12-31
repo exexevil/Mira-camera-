@@ -4,6 +4,13 @@ All notable changes to **MIRA Camera** will be documented in this file.
 
 ## [Unreleased]
 
+### Code quality and runtime reliability
+- Correctly distinguish foreground low-memory pressure from Android UI-hidden/background trim callbacks, and clear stale pressure when the app returns to the foreground.
+- Add regression coverage for foreground versus background memory-trim levels.
+- Remove inactive Secrets/Google Services Gradle plugins, commented dependency entries and unused version-catalog libraries.
+- Replace deprecated CameraX video-quality discovery, EXIF ISO tag constant, Material auto-mirrored icon and obsolete Google Play Services status handling.
+
+
 ### UI smoothness and animation performance
 - Move document page thumbnails, page previews and manual-corner source images to Coil-backed asynchronous loading instead of decoding large bitmaps inside Composable execution.
 - Replace editor filter-strip bitmap scaling on the main thread with size-aware asynchronous image loading.
