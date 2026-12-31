@@ -501,6 +501,94 @@ class GooglePhotosAndBackupTests {
     }
 
     @Test
+    fun `early upload and batch errors restore all prepared rows out of UPLOADING`() = runBlocking {
+        val now = 2_000_000L
+
+        val uploadDb = inMemoryDb()
+        try {
+            var uploadCalls = 0
+            val client = GooglePhotosApiClient(
+                okHttpClient = fakeClient { req ->
+                    if (req.url.encodedPath == "/v1/uploads") {
+                        uploadCalls++
+                        if (uploadCalls == 2) {
+                            jsonOrTextResponse(
+                                req,
+                                429,
+                                """{"error":{"message":"Rate limit hit"}}""",
+                                "application/json",
+                            )
+                        } else {
+                            jsonOrTextResponse(req, 200, "upload-token-$uploadCalls", "text/plain")
+                        }
+                    } else {
+                        jsonOrTextResponse(req, 404, "unexpected", "text/plain")
+                    }
+                }
+            )
+            val repo = GooglePhotosUploadRepository(uploadDb.miraDao(), apiClient = client)
+            repo.enqueueItems(
+                listOf(
+                    GooglePhotosUploadRequest("content://early-upload/1", "image/jpeg", "1.jpg", 4L),
+                    GooglePhotosUploadRequest("content://early-upload/2", "image/jpeg", "2.jpg", 4L),
+                ),
+                nowMs = now,
+            )
+
+            val outcome = repo.processPendingBatch(
+                accessToken = "token",
+                streamOpener = { ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)) },
+                nowMs = now,
+            )
+            assertTrue(outcome is ProcessBatchOutcome.RetryLater)
+            val rows = uploadDb.miraDao().observeAllUploads().first()
+            assertTrue(rows.all { it.stateEnum == GooglePhotosUploadState.FAILED })
+            assertTrue(rows.none { it.stateEnum == GooglePhotosUploadState.UPLOADING })
+            assertTrue(rows.all { it.nextRetryAtMs > now })
+        } finally {
+            uploadDb.close()
+        }
+
+        val batchDb = inMemoryDb()
+        try {
+            val client = GooglePhotosApiClient(
+                okHttpClient = fakeClient { req ->
+                    when (req.url.encodedPath) {
+                        "/v1/uploads" -> jsonOrTextResponse(req, 200, "batch-token", "text/plain")
+                        "/v1/mediaItems:batchCreate" -> jsonOrTextResponse(
+                            req,
+                            401,
+                            """{"error":{"message":"Invalid Credentials"}}""",
+                            "application/json",
+                        )
+                        else -> jsonOrTextResponse(req, 404, "unexpected", "text/plain")
+                    }
+                }
+            )
+            val repo = GooglePhotosUploadRepository(batchDb.miraDao(), apiClient = client)
+            repo.enqueueItems(
+                listOf(
+                    GooglePhotosUploadRequest("content://early-batch/1", "image/jpeg", "1.jpg", 4L),
+                    GooglePhotosUploadRequest("content://early-batch/2", "image/jpeg", "2.jpg", 4L),
+                ),
+                nowMs = now,
+            )
+
+            val outcome = repo.processPendingBatch(
+                accessToken = "expired-token",
+                streamOpener = { ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)) },
+                nowMs = now,
+            )
+            assertTrue(outcome is ProcessBatchOutcome.NeedsAuth)
+            val rows = batchDb.miraDao().observeAllUploads().first()
+            assertTrue(rows.all { it.stateEnum == GooglePhotosUploadState.NEEDS_AUTH })
+            assertTrue(rows.none { it.stateEnum == GooglePhotosUploadState.UPLOADING })
+        } finally {
+            batchDb.close()
+        }
+    }
+
+    @Test
     fun `auto upload ignores new captures when disabled or disconnected`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = inMemoryDb()

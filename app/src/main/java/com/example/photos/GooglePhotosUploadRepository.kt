@@ -230,6 +230,26 @@ class GooglePhotosUploadRepository(
         var failedCount = 0
         var uploadedCount = 0
 
+        // Upload tokens exist only in memory until batchCreate completes. If the batch exits
+        // early, every prepared row must leave UPLOADING so it can be retried or re-authorized.
+        suspend fun restorePreparedRows(
+            state: GooglePhotosUploadState,
+            errorMessage: String,
+            nextRetryAtMs: Long,
+            incrementRetryCount: Boolean,
+        ) {
+            readyForBatch.forEach { (preparedEntity, _) ->
+                dao.updateUploadState(
+                    uri = preparedEntity.localUri,
+                    state = state.name,
+                    errorMessage = errorMessage,
+                    retryCount = preparedEntity.retryCount + if (incrementRetryCount) 1 else 0,
+                    nextRetryAtMs = nextRetryAtMs,
+                    updatedAtMs = nowMs,
+                )
+            }
+        }
+
         for (entity in pending) {
             // Double-check file availability by opening stream metadata first
             val validationError = GooglePhotosHelper.validateMediaForUpload(entity.mimeType, entity.sizeBytes)
@@ -279,7 +299,12 @@ class GooglePhotosUploadRepository(
                 when (err) {
                     is GooglePhotosApiError.Unauthorized -> {
                         onUnauthorizedClearToken(accessToken)
-                        // Revert remaining in-flight rows to NEEDS_AUTH so user can re-authorize cleanly
+                        restorePreparedRows(
+                            state = GooglePhotosUploadState.NEEDS_AUTH,
+                            errorMessage = err.message,
+                            nextRetryAtMs = 0L,
+                            incrementRetryCount = false,
+                        )
                         dao.updateUploadState(
                             uri = entity.localUri,
                             state = GooglePhotosUploadState.NEEDS_AUTH.name,
@@ -292,6 +317,12 @@ class GooglePhotosUploadRepository(
                     }
                     is GooglePhotosApiError.RateLimited -> {
                         val delayMs = GooglePhotosHelper.computeBackoffMs(entity.retryCount, err.retryAfterMs)
+                        restorePreparedRows(
+                            state = GooglePhotosUploadState.FAILED,
+                            errorMessage = err.message,
+                            nextRetryAtMs = nowMs + delayMs,
+                            incrementRetryCount = true,
+                        )
                         dao.updateUploadState(
                             uri = entity.localUri,
                             state = GooglePhotosUploadState.FAILED.name,
@@ -303,17 +334,30 @@ class GooglePhotosUploadRepository(
                         return ProcessBatchOutcome.RetryLater(delayMs, err.message)
                     }
                     is GooglePhotosApiError.QuotaExceeded -> {
+                        val retryAtMs = nowMs + 60L * 60L * 1_000L
+                        restorePreparedRows(
+                            state = GooglePhotosUploadState.FAILED,
+                            errorMessage = err.message,
+                            nextRetryAtMs = retryAtMs,
+                            incrementRetryCount = true,
+                        )
                         dao.updateUploadState(
                             uri = entity.localUri,
                             state = GooglePhotosUploadState.FAILED.name,
                             errorMessage = err.message,
                             retryCount = entity.retryCount + 1,
-                            nextRetryAtMs = nowMs + 60L * 60L * 1_000L,
+                            nextRetryAtMs = retryAtMs,
                             updatedAtMs = nowMs,
                         )
                         return ProcessBatchOutcome.Stopped(err.message)
                     }
                     is GooglePhotosApiError.ForbiddenOrScope -> {
+                        restorePreparedRows(
+                            state = GooglePhotosUploadState.NEEDS_AUTH,
+                            errorMessage = err.message,
+                            nextRetryAtMs = 0L,
+                            incrementRetryCount = false,
+                        )
                         dao.updateUploadState(
                             uri = entity.localUri,
                             state = GooglePhotosUploadState.NEEDS_AUTH.name,
@@ -366,56 +410,41 @@ class GooglePhotosUploadRepository(
                 when (batchError) {
                     is GooglePhotosApiError.Unauthorized -> {
                         onUnauthorizedClearToken(accessToken)
-                        chunk.forEach { item ->
-                            dao.updateUploadState(
-                                uri = item.localUri,
-                                state = GooglePhotosUploadState.NEEDS_AUTH.name,
-                                errorMessage = batchError.message,
-                                retryCount = entityMap[item.localUri]?.retryCount ?: 0,
-                                updatedAtMs = nowMs,
-                            )
-                        }
+                        restorePreparedRows(
+                            state = GooglePhotosUploadState.NEEDS_AUTH,
+                            errorMessage = batchError.message,
+                            nextRetryAtMs = 0L,
+                            incrementRetryCount = false,
+                        )
                         return ProcessBatchOutcome.NeedsAuth(batchError.message)
                     }
                     is GooglePhotosApiError.RateLimited -> {
                         val delayMs = GooglePhotosHelper.computeBackoffMs(0, batchError.retryAfterMs)
-                        chunk.forEach { item ->
-                            val e = entityMap[item.localUri]
-                            dao.updateUploadState(
-                                uri = item.localUri,
-                                state = GooglePhotosUploadState.FAILED.name,
-                                errorMessage = batchError.message,
-                                retryCount = (e?.retryCount ?: 0) + 1,
-                                nextRetryAtMs = nowMs + delayMs,
-                                updatedAtMs = nowMs,
-                            )
-                        }
+                        restorePreparedRows(
+                            state = GooglePhotosUploadState.FAILED,
+                            errorMessage = batchError.message,
+                            nextRetryAtMs = nowMs + delayMs,
+                            incrementRetryCount = true,
+                        )
                         return ProcessBatchOutcome.RetryLater(delayMs, batchError.message)
                     }
                     is GooglePhotosApiError.QuotaExceeded -> {
-                        chunk.forEach { item ->
-                            val e = entityMap[item.localUri]
-                            dao.updateUploadState(
-                                uri = item.localUri,
-                                state = GooglePhotosUploadState.FAILED.name,
-                                errorMessage = batchError.message,
-                                retryCount = (e?.retryCount ?: 0) + 1,
-                                nextRetryAtMs = nowMs + 60L * 60L * 1_000L,
-                                updatedAtMs = nowMs,
-                            )
-                        }
+                        val retryAtMs = nowMs + 60L * 60L * 1_000L
+                        restorePreparedRows(
+                            state = GooglePhotosUploadState.FAILED,
+                            errorMessage = batchError.message,
+                            nextRetryAtMs = retryAtMs,
+                            incrementRetryCount = true,
+                        )
                         return ProcessBatchOutcome.Stopped(batchError.message)
                     }
                     is GooglePhotosApiError.ForbiddenOrScope -> {
-                        chunk.forEach { item ->
-                            dao.updateUploadState(
-                                uri = item.localUri,
-                                state = GooglePhotosUploadState.NEEDS_AUTH.name,
-                                errorMessage = batchError.message,
-                                retryCount = entityMap[item.localUri]?.retryCount ?: 0,
-                                updatedAtMs = nowMs,
-                            )
-                        }
+                        restorePreparedRows(
+                            state = GooglePhotosUploadState.NEEDS_AUTH,
+                            errorMessage = batchError.message,
+                            nextRetryAtMs = 0L,
+                            incrementRetryCount = false,
+                        )
                         return ProcessBatchOutcome.NeedsAuth(batchError.message)
                     }
                     else -> {
