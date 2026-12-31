@@ -1,6 +1,5 @@
 package com.example.photos
 
-import android.content.IntentSender
 import com.example.data.GooglePhotosUploadEntity
 import com.example.data.GooglePhotosUploadState
 import com.example.data.PhotoVersionType
@@ -15,6 +14,13 @@ object GooglePhotosConstants {
     const val APPEND_ONLY_SCOPE = "https://www.googleapis.com/auth/photoslibrary.appendonly"
     const val API_BASE_URL = "https://photoslibrary.googleapis.com/v1"
     const val GOOGLE_PHOTOS_PACKAGE = "com.google.android.apps.photos"
+
+    // Morphe MicroG 8.x moved away from the ReVanced-branded package/account names.
+    const val MORPHE_MICROG_PACKAGE = "app.morphe.android.gms"
+    const val MORPHE_MICROG_ACCOUNT_TYPE = "app.morphe"
+    const val LEGACY_MORPHE_MICROG_PACKAGE = "app.revanced.android.gms"
+    const val LEGACY_MORPHE_MICROG_ACCOUNT_TYPE = "app.revanced"
+    const val MORPHE_AUTH_TOKEN_TYPE = "oauth2:$APPEND_ONLY_SCOPE"
 
     /** Official Google Photos Library API mediaItems.batchCreate item cap. */
     const val MAX_BATCH_CREATE_SIZE = 50
@@ -102,7 +108,6 @@ data class BatchCreateResult(
 
 sealed class GooglePhotosAuthOutcome {
     data class Authorized(val accessToken: String) : GooglePhotosAuthOutcome()
-    data class NeedsResolution(val intentSender: IntentSender) : GooglePhotosAuthOutcome()
     data class SetupRequired(val reason: String) : GooglePhotosAuthOutcome()
     data object Cancelled : GooglePhotosAuthOutcome()
     data class Error(val message: String) : GooglePhotosAuthOutcome()

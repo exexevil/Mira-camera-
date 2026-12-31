@@ -39,6 +39,9 @@
             <data android:scheme="geo" />
         </intent>
         <package android:name="com.google.android.apps.photos" />
+        <!-- Android 11+ package visibility for Morphe MicroG 8.x and legacy 7.x. -->
+        <package android:name="app.morphe.android.gms" />
+        <package android:name="app.revanced.android.gms" />
     </queries>
 
     <application

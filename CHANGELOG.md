@@ -17,6 +17,11 @@ All notable changes to **MIRA Camera** will be documented in this file.
 - Stop repeatedly copying the camera PreviewView into bitmaps while the filter drawer is closed; capture a bounded one-shot thumbnail only when the drawer opens.
 - Centralize short, low-bounce motion timings; defer shutter/flash animation reads to graphics layers and animate document/settings list changes.
 
+### Morphe MicroG integration
+- Replace the Google Play Services Identity dependency and sign-in flow with Android AccountManager OAuth token retrieval through Morphe MicroG.
+- Detect Morphe MicroG 8.x and legacy ReVanced-branded 7.x package/account types; keep the Photos Library API append-only scope and the existing token-in-memory-only security model.
+- Keep local/native Google Photos folder backup separate from MicroG authorization, with a clear setup state when MicroG or Photos API consent is unavailable.
+
 ### Android reliability and Google Photos upload queue
 - Refresh camera and microphone permission state when returning from Android Settings, preventing a stale camera-permission gate.
 - Recycle intermediate capture bitmaps and remove temporary camera files on success, cancellation, and failure; treat MediaStore publish failures as failed exports.

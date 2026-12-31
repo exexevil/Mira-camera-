@@ -42,7 +42,7 @@ class GooglePhotosUploadWorker(
                 dao.updateUploadState(
                     uri = entity.localUri,
                     state = GooglePhotosUploadState.NEEDS_AUTH.name,
-                    errorMessage = "Connect Google Photos in Settings to upload.",
+                    errorMessage = "Connect Morphe MicroG in Settings to upload.",
                     retryCount = entity.retryCount,
                 )
             }
@@ -51,17 +51,6 @@ class GooglePhotosUploadWorker(
 
         val token = when (val auth = authManager.getSilentAccessToken(context)) {
             is GooglePhotosAuthOutcome.Authorized -> auth.accessToken
-            is GooglePhotosAuthOutcome.NeedsResolution -> {
-                pending.forEach { entity ->
-                    dao.updateUploadState(
-                        uri = entity.localUri,
-                        state = GooglePhotosUploadState.NEEDS_AUTH.name,
-                        errorMessage = "Google Photos authorization needed. Tap Reconnect in Settings.",
-                        retryCount = entity.retryCount,
-                    )
-                }
-                return Result.failure()
-            }
             is GooglePhotosAuthOutcome.SetupRequired -> {
                 pending.forEach { entity ->
                     dao.updateUploadState(

@@ -75,6 +75,18 @@ class GooglePhotosAndBackupTests {
     }
 
     @Test
+    fun `Morphe MicroG OAuth metadata supports current and legacy releases`() {
+        assertEquals("app.morphe.android.gms", GooglePhotosConstants.MORPHE_MICROG_PACKAGE)
+        assertEquals("app.morphe", GooglePhotosConstants.MORPHE_MICROG_ACCOUNT_TYPE)
+        assertEquals("app.revanced.android.gms", GooglePhotosConstants.LEGACY_MORPHE_MICROG_PACKAGE)
+        assertEquals("app.revanced", GooglePhotosConstants.LEGACY_MORPHE_MICROG_ACCOUNT_TYPE)
+        assertEquals(
+            "oauth2:${GooglePhotosConstants.APPEND_ONLY_SCOPE}",
+            GooglePhotosConstants.MORPHE_AUTH_TOKEN_TYPE,
+        )
+    }
+
+    @Test
     fun `settings search includes Google Photos Backup category and key terms`() {
         val cat = SettingsCategory.entries.find { it == SettingsCategory.GOOGLE_PHOTOS }
         assertNotNull(cat)

@@ -1,9 +1,5 @@
 package com.example.settings
 
-import android.app.Activity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -84,53 +80,13 @@ internal fun GooglePhotosBackupSettingsScreen(
         ImageExportHelper.normalizeRelativeFolder(settings.saveLocationFolder)
     }
     val photosInstalled = remember(context) { GooglePhotosHelper.isGooglePhotosInstalled(context) }
+    val microGInstalled = remember(context) { uploadRepo.getAuthManager().isMorpheMicroGAvailable(context) }
     val setupSteps = remember(normalizedFolder) { GooglePhotosHelper.nativeBackupSteps(normalizedFolder) }
 
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
     var setupRequiredReason by remember { mutableStateOf<String?>(null) }
     var showRevokeDialog by remember { mutableStateOf(false) }
     var enableAutoUploadAfterAuth by remember { mutableStateOf(false) }
-
-    val authLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            when (val outcome = uploadRepo.getAuthManager().handleResolutionResult(context, result.data)) {
-                is GooglePhotosAuthOutcome.Authorized -> {
-                    val autoOn = enableAutoUploadAfterAuth
-                    enableAutoUploadAfterAuth = false
-                    setupRequiredReason = null
-                    onUpdate {
-                        it.copy(
-                            googlePhotosAccountConnected = true,
-                            googlePhotosAutoUpload = if (autoOn) true else it.googlePhotosAutoUpload,
-                        )
-                    }
-                    feedbackMessage = "Google Photos authorized for direct uploads."
-                }
-                is GooglePhotosAuthOutcome.SetupRequired -> {
-                    enableAutoUploadAfterAuth = false
-                    setupRequiredReason = outcome.reason
-                    feedbackMessage = null
-                }
-                is GooglePhotosAuthOutcome.Cancelled -> {
-                    enableAutoUploadAfterAuth = false
-                    feedbackMessage = "Google Photos authorization cancelled."
-                }
-                is GooglePhotosAuthOutcome.Error -> {
-                    enableAutoUploadAfterAuth = false
-                    feedbackMessage = outcome.message
-                }
-                is GooglePhotosAuthOutcome.NeedsResolution -> {
-                    enableAutoUploadAfterAuth = false
-                    feedbackMessage = "Additional consent is required."
-                }
-            }
-        } else {
-            enableAutoUploadAfterAuth = false
-            feedbackMessage = "Authorization cancelled."
-        }
-    }
 
     val startInteractiveAuth: (Boolean) -> Unit = { autoEnableAfter ->
         enableAutoUploadAfterAuth = autoEnableAfter
@@ -146,14 +102,6 @@ internal fun GooglePhotosBackupSettingsScreen(
                         )
                     }
                     feedbackMessage = "Connected to Google Photos."
-                }
-                is GooglePhotosAuthOutcome.NeedsResolution -> {
-                    runCatching {
-                        authLauncher.launch(IntentSenderRequest.Builder(outcome.intentSender).build())
-                    }.onFailure {
-                        enableAutoUploadAfterAuth = false
-                        feedbackMessage = "Unable to launch Google authorization dialog."
-                    }
                 }
                 is GooglePhotosAuthOutcome.SetupRequired -> {
                     enableAutoUploadAfterAuth = false
@@ -246,12 +194,17 @@ internal fun GooglePhotosBackupSettingsScreen(
 
         // Route B — Direct Upload (Google Photos Library API)
         item {
-            SettingsSection("ROUTE B — DIRECT UPLOAD (ONE-WAY)") {
+            SettingsSection("ROUTE B — DIRECT UPLOAD (MORPHE MICROG)") {
                 val connectionStatus = when {
-                    setupRequiredReason != null -> "Requires API setup"
-                    settings.googlePhotosAccountConnected -> "Connected (append-only)"
+                    setupRequiredReason != null -> "Setup required"
+                    !microGInstalled -> "Morphe MicroG not detected"
+                    settings.googlePhotosAccountConnected -> "Previously linked — verify MicroG"
                     else -> "Not connected"
                 }
+                InfoSettingRow("Auth provider", "Morphe MicroG")
+                SettingsDivider()
+                InfoSettingRow("MicroG installation", if (microGInstalled) "Detected" else "Not detected")
+                SettingsDivider()
                 InfoSettingRow("API Connection", connectionStatus)
                 SettingsDivider()
                 InfoSettingRow("OAuth Scope", "photoslibrary.appendonly")
@@ -261,7 +214,7 @@ internal fun GooglePhotosBackupSettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "Uploads selected Gallery/Viewer items or opt-in new captures directly into your Google Photos library. One-way upload only — not two-way sync. Local files are never deleted after upload.",
+                        text = "Uses Morphe MicroG's Android account authenticator for Google OAuth, then uploads selected Gallery/Viewer items or opt-in new captures to Google Photos. One-way upload only — not two-way sync. Local files are never deleted.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MiraTextSecondary,
                     )
@@ -275,7 +228,7 @@ internal fun GooglePhotosBackupSettingsScreen(
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = "Requires Google Photos API setup",
+                                    text = "Requires Morphe MicroG / Google Photos API setup",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MiraRecordRed,
                                     fontWeight = FontWeight.SemiBold,
@@ -506,7 +459,7 @@ internal fun GooglePhotosBackupSettingsScreen(
             title = { Text("Disconnect Google Photos?", color = MiraTextPrimary) },
             text = {
                 Text(
-                    "This revokes MIRA's access to the ${GooglePhotosConstants.APPEND_ONLY_SCOPE} scope and turns off auto-upload. Photos already saved on your device or already uploaded to Google Photos are NOT deleted.",
+                    "This revokes MIRA's Google Photos upload grant when a valid token is available through Morphe MicroG, clears the local token cache and turns off auto-upload. It does not remove your Google account. Photos already saved locally or uploaded are NOT deleted.",
                     color = MiraTextSecondary,
                 )
             },
@@ -516,14 +469,18 @@ internal fun GooglePhotosBackupSettingsScreen(
                         showRevokeDialog = false
                         scope.launch {
                             uploadRepo.pauseActive(context)
-                            uploadRepo.getAuthManager().revokeAccess(context)
+                            val revokeResult = uploadRepo.getAuthManager().revokeAccess(context)
                             onUpdate {
                                 it.copy(
                                     googlePhotosAccountConnected = false,
                                     googlePhotosAutoUpload = false,
                                 )
                             }
-                            feedbackMessage = "Disconnected and revoked Google Photos upload permission."
+                            feedbackMessage = if (revokeResult.isSuccess) {
+                                "Disconnected and revoked Google Photos upload permission."
+                            } else {
+                                "Disconnected locally, but Google could not confirm remote token revocation."
+                            }
                         }
                     },
                     modifier = Modifier.testTag("gphotos_confirm_disconnect_button"),
