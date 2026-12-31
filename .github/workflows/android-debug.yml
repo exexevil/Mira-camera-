@@ -132,7 +132,6 @@ jobs:
           ARTIFACT_NAME="MIRA-Camera-Debug-APK-${GITHUB_RUN_NUMBER}"
 
           mkdir -p dist
-          cp "$APK_PATH" "dist/$APK_FILE"
           cp "$APK_PATH" "dist/MIRA-Camera-latest.apk"
           cp "$APK_PATH" "dist/MIRA-Camera-v${APP_VERSION}-debug.apk"
 
@@ -171,7 +170,7 @@ jobs:
         with:
           name: MIRA-Camera-Debug-APK-${{ github.run_number }}
           path: |
-            dist/*.apk
+            dist/MIRA-Camera-latest.apk
             dist/BUILD_INFO.txt
           if-no-files-found: error
           retention-days: 14

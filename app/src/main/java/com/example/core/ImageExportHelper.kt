@@ -275,7 +275,10 @@ object ImageExportHelper {
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val publish = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-                resolver.update(targetUri, publish, null, null)
+                if (resolver.update(targetUri, publish, null, null) <= 0) {
+                    resolver.delete(targetUri, null, null)
+                    return@withContext null
+                }
             } else if (legacyFile != null) {
                 val sizeUpdate = ContentValues().apply {
                     put(MediaStore.Images.Media.SIZE, legacyFile.length())
@@ -419,7 +422,10 @@ object ImageExportHelper {
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val publish = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-                resolver.update(targetUri, publish, null, null)
+                if (resolver.update(targetUri, publish, null, null) <= 0) {
+                    resolver.delete(targetUri, null, null)
+                    return@withContext null
+                }
             } else if (legacyFile != null) {
                 val sizeUpdate = ContentValues().apply {
                     put(MediaStore.Images.Media.SIZE, legacyFile.length())

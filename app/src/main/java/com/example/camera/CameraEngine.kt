@@ -468,10 +468,11 @@ class CameraEngine(private val context: Context) {
                 mainExecutor,
                 object : ImageCapture.OnImageSavedCallback {
                     override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                        if (cont.isActive) cont.resume(true)
+                        if (cont.isActive) cont.resume(true) else tempFile.delete()
                     }
 
                     override fun onError(exception: ImageCaptureException) {
+                        tempFile.delete()
                         CrashDiagnostics.recordThrowable("ImageCapture", exception)
                         if (cont.isActive) cont.resume(false)
                     }
@@ -489,12 +490,16 @@ class CameraEngine(private val context: Context) {
             taskName = "Save Original Capture",
             dispatcher = Dispatchers.IO,
         ) {
+            var decoded: Bitmap? = null
+            var oriented: Bitmap? = null
+            var cropped: Bitmap? = null
+            var filtered: Bitmap? = null
             try {
                 val shouldMirror = isFrontCamera && mirrorFront
                 val tempUri = Uri.fromFile(tempFile)
                 val isUntouchedFilter = filter.id == "natural_pure" || filterIntensity <= 0.01f
 
-                // Fast lossless-copy path: preserve exact camera JPEG bytes when untouched
+                // Preserve the camera JPEG bytes whenever no pixel transformation is required.
                 if (isUntouchedFilter && !shouldMirror && format == ImageFormatOption.JPEG && targetAspectRatio <= 0f) {
                     val rawSaved = ImageExportHelper.saveRawJpegFileToMediaStore(
                         context = context,
@@ -506,7 +511,6 @@ class CameraEngine(private val context: Context) {
                         preserveExif = preserveExif,
                         stripLocation = stripLocation,
                     )
-                    tempFile.delete()
                     return@runPrioritized if (rawSaved != null) {
                         Result.success(rawSaved)
                     } else {
@@ -514,7 +518,7 @@ class CameraEngine(private val context: Context) {
                     }
                 }
 
-                // Check if raw aspect matches viewport so we can still bypass recompression
+                // Avoid decoding/re-encoding when the stored JPEG already matches the viewport ratio.
                 if (isUntouchedFilter && !shouldMirror && format == ImageFormatOption.JPEG && targetAspectRatio > 0f) {
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeFile(tempFile.absolutePath, bounds)
@@ -533,37 +537,38 @@ class CameraEngine(private val context: Context) {
                                 preserveExif = preserveExif,
                                 stripLocation = stripLocation,
                             )
-                            tempFile.delete()
                             if (rawSaved != null) return@runPrioritized Result.success(rawSaved)
                         }
                     }
                 }
 
-                val decoded = ImageExportHelper.decodeSampledBitmap(context, tempUri, maxDimension = 8192)
+                val decodedBitmap = ImageExportHelper.decodeSampledBitmap(context, tempUri, maxDimension = 8192)
                     ?: BitmapFactory.decodeFile(tempFile.absolutePath)
                     ?: return@runPrioritized Result.failure(IllegalStateException("Failed to decode image"))
+                decoded = decodedBitmap
 
-                val oriented = if (shouldMirror) {
+                val orientedBitmap = if (shouldMirror) {
                     val m = Matrix().apply { postScale(-1f, 1f) }
-                    val flipped = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, m, true)
-                    if (flipped !== decoded) decoded.recycle()
-                    flipped
+                    Bitmap.createBitmap(decodedBitmap, 0, 0, decodedBitmap.width, decodedBitmap.height, m, true)
+                        .also { if (it !== decodedBitmap) decodedBitmap.recycle() }
                 } else {
-                    decoded
+                    decodedBitmap
                 }
+                oriented = orientedBitmap
 
-                val cropped = if (targetAspectRatio > 0f) {
-                    val c = ImageExportHelper.cropBitmapToAspectRatio(oriented, targetAspectRatio)
-                    if (c !== oriented) oriented.recycle()
-                    c
+                val croppedBitmap = if (targetAspectRatio > 0f) {
+                    ImageExportHelper.cropBitmapToAspectRatio(orientedBitmap, targetAspectRatio)
+                        .also { if (it !== orientedBitmap) orientedBitmap.recycle() }
                 } else {
-                    oriented
+                    orientedBitmap
                 }
+                cropped = croppedBitmap
 
-                val filtered = FilterProcessor.applyFilter(cropped, filter, filterIntensity)
+                val filteredBitmap = FilterProcessor.applyFilter(croppedBitmap, filter, filterIntensity)
+                filtered = filteredBitmap
                 val savedResult = ImageExportHelper.saveBitmapToMediaStore(
                     context = context,
-                    bitmap = filtered,
+                    bitmap = filteredBitmap,
                     format = format,
                     quality = jpegQuality,
                     relativeFolder = relativeFolder,
@@ -575,24 +580,24 @@ class CameraEngine(private val context: Context) {
                     stripLocation = stripLocation,
                 )
 
-                if (filtered !== cropped) filtered.recycle()
-                if (cropped !== oriented) cropped.recycle()
-                if (oriented !== decoded && !oriented.isRecycled) oriented.recycle()
-                if (!decoded.isRecycled) decoded.recycle()
-                tempFile.delete()
-
                 if (savedResult != null) {
                     Result.success(savedResult)
                 } else {
                     Result.failure(IllegalStateException("Could not save to gallery"))
                 }
             } catch (ce: CancellationException) {
-                tempFile.delete()
                 throw ce
             } catch (t: Throwable) {
-                tempFile.delete()
                 CrashDiagnostics.recordThrowable("CaptureSave", t)
                 Result.failure(t)
+            } finally {
+                // Recycle each distinct bitmap exactly once, including partial transformations
+                // that fail before the normal save path has finished.
+                filtered?.takeIf { it !== cropped && it !== oriented && it !== decoded && !it.isRecycled }?.recycle()
+                cropped?.takeIf { it !== oriented && it !== decoded && !it.isRecycled }?.recycle()
+                oriented?.takeIf { it !== decoded && !it.isRecycled }?.recycle()
+                decoded?.takeIf { !it.isRecycled }?.recycle()
+                tempFile.delete()
             }
         }
     }

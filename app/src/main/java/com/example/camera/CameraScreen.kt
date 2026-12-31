@@ -111,6 +111,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
@@ -152,6 +154,19 @@ fun CameraScreen(
     }
     var hasAudioPermission by remember {
         mutableStateOf(PermissionsHelper.hasAudioPermission(context))
+    }
+
+    // Android Settings can change permissions while this screen remains on the back stack.
+    // Re-check on resume so the camera gate does not remain stale after the user returns.
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasCameraPermission = PermissionsHelper.hasCameraPermission(context)
+                hasAudioPermission = PermissionsHelper.hasAudioPermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
