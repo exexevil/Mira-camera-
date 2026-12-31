@@ -87,6 +87,19 @@ data class LogicalMediaEntry(
             ?.filter { it.isNotEmpty() }
             .orEmpty()
 
+    /**
+     * AI-derived scene labels, tags and OCR retained for the Media Viewer details panel only.
+     * Gallery text search deliberately does not consume this metadata.
+     */
+    val displayTags: List<String>
+        get() = buildList {
+            version?.tags?.split(",")?.forEach { if (it.isNotBlank()) add(it.trim()) }
+            version?.sceneLabel?.takeIf { it.isNotBlank() }?.let { add(it) }
+            intelligence?.tags?.split(",")?.forEach { if (it.isNotBlank()) add(it.trim()) }
+            intelligence?.ocrSnippet?.takeIf { it.isNotBlank() }?.let { add(it) }
+        }.distinct()
+
+
 }
 
 data class DateGroup(

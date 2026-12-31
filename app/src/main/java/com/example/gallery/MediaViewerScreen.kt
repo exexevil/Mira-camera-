@@ -159,29 +159,9 @@ fun MediaViewerScreen(
         viewModel.clearPendingIntentSender(result.resultCode == Activity.RESULT_OK)
     }
 
-    val gphotosAuthLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            viewModel.handleGooglePhotosAuthResult(result.data)
-        } else {
-            viewModel.clearPendingGooglePhotosAuthSender()
-        }
-    }
-
     LaunchedEffect(state.pendingIntentSender) {
         state.pendingIntentSender?.let { sender ->
             intentSenderLauncher.launch(IntentSenderRequest.Builder(sender).build())
-        }
-    }
-
-    LaunchedEffect(state.pendingGooglePhotosAuthSender) {
-        state.pendingGooglePhotosAuthSender?.let { sender ->
-            runCatching {
-                gphotosAuthLauncher.launch(IntentSenderRequest.Builder(sender).build())
-            }.onFailure {
-                viewModel.clearPendingGooglePhotosAuthSender()
-            }
         }
     }
 
@@ -761,7 +741,7 @@ fun MediaViewerScreen(
                     if (v.aiSizeBytes > 0L) ExifRow("AI Copy Size", formatFileSize(v.aiSizeBytes))
                 }
 
-                if (currentEntry.qualityFlags.isNotEmpty() || currentEntry.searchTags.isNotEmpty()) {
+                if (currentEntry.qualityFlags.isNotEmpty() || currentEntry.displayTags.isNotEmpty()) {
                     HorizontalDivider(color = MiraHairline, thickness = 0.5.dp)
                     if (currentEntry.qualityFlags.isNotEmpty()) {
                         Text("Quality Advisories", style = MaterialTheme.typography.labelMedium, color = MiraAmberBright)
@@ -774,13 +754,13 @@ fun MediaViewerScreen(
                             }
                         }
                     }
-                    if (currentEntry.searchTags.isNotEmpty()) {
+                    if (currentEntry.displayTags.isNotEmpty()) {
                         Text("On-Device Tags", style = MaterialTheme.typography.labelMedium, color = MiraTextSecondary)
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            currentEntry.searchTags.forEach { tag ->
+                            currentEntry.displayTags.forEach { tag ->
                                 InfoPill(text = tag, tint = MiraTextPrimary)
                             }
                         }

@@ -4,6 +4,11 @@ All notable changes to **MIRA Camera** will be documented in this file.
 
 ## [Unreleased]
 
+### Gallery search and scrolling
+- Remove AI-generated scene/tag, OCR and quality-classification data from Gallery text search and remove AI-derived smart-search shortcuts; retain normal filename, folder, date and MIME-type search.
+- Keep camera AI capture processing, Editor AI tools, Gallery final-version pairing and viewer on-device tag details intact.
+- Apply the standard Jetpack Compose fling behavior to Gallery timeline, Trash, albums and document lists, with stable item keys and document content types.
+
 ### Code quality and runtime reliability
 - Correctly distinguish foreground low-memory pressure from Android UI-hidden/background trim callbacks, and clear stale pressure when the app returns to the foreground.
 - Add regression coverage for foreground versus background memory-trim levels.
