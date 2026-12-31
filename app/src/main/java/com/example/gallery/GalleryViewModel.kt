@@ -197,15 +197,24 @@ data class GalleryUiState(
     val smartCollections: List<SmartCollection>
         get() {
             val entries = logicalEntries
+            // Quick collections use deterministic local state only. AI-generated labels,
+            // scene tags, OCR snippets and quality advisories are deliberately not search sources.
             val defs = listOf(
-                Triple("sc_ai", "AI Enhanced", entries.filter { it.hasAiVersion }),
-                Triple("sc_edited", "Edited", entries.filter { it.hasEditedVersion || editedUris.contains(it.displayItem.uri.toString()) || editedUris.contains(it.originalUri.toString()) }),
+                Triple(
+                    "sc_edited",
+                    "Edited",
+                    entries.filter {
+                        it.hasEditedVersion ||
+                            editedUris.contains(it.displayItem.uri.toString()) ||
+                            editedUris.contains(it.originalUri.toString())
+                    },
+                ),
                 Triple("sc_favs", "Favourites", entries.filter { isEntryFavourite(it) }),
-                Triple("sc_screenshots", "Screenshots", entries.filter { it.displayItem.bucketName.contains("screenshot", ignoreCase = true) || it.searchTags.contains("screenshot") }),
-                Triple("sc_nature", "Nature", entries.filter { it.searchTags.any { t -> t.contains("nature", ignoreCase = true) || t.contains("landscape", ignoreCase = true) } }),
-                Triple("sc_portraits", "Portraits", entries.filter { it.searchTags.any { t -> t.contains("portrait", ignoreCase = true) } }),
-                Triple("sc_night", "Low Light", entries.filter { it.searchTags.any { t -> t.contains("night", ignoreCase = true) || t.contains("low", ignoreCase = true) } }),
-                Triple("sc_advisory", "Review", entries.filter { it.qualityFlags.isNotEmpty() }),
+                Triple(
+                    "sc_screenshots",
+                    "Screenshots",
+                    entries.filter { it.displayItem.bucketName.contains("screenshot", ignoreCase = true) },
+                ),
             )
             return defs.mapNotNull { (id, title, list) ->
                 if (list.isEmpty()) null
@@ -215,14 +224,9 @@ data class GalleryUiState(
                     count = list.size,
                     coverUri = list.first().displayItem.uri,
                     queryTag = when (id) {
-                        "sc_ai" -> "ai"
                         "sc_edited" -> "edited"
                         "sc_favs" -> "fav"
                         "sc_screenshots" -> "screenshot"
-                        "sc_nature" -> "nature"
-                        "sc_portraits" -> "portrait"
-                        "sc_night" -> "night"
-                        "sc_advisory" -> "review"
                         else -> title.lowercase(Locale.US)
                     },
                 )
@@ -282,18 +286,18 @@ data class GalleryUiState(
                     when (q) {
                         "video", "videos" -> m.isVideo
                         "photo", "photos" -> !m.isVideo
-                        "ai" -> entry.hasAiVersion || entry.searchTags.any { it.contains("ai", true) }
-                        "edited" -> entry.hasEditedVersion || entry.hasAiVersion || editedUris.contains(m.uri.toString())
+                        "edited" -> entry.hasEditedVersion ||
+                            editedUris.contains(m.uri.toString()) ||
+                            editedUris.contains(entry.originalUri.toString())
                         "fav", "favourite", "favourites" -> isEntryFavourite(entry)
-                        "review" -> entry.qualityFlags.isNotEmpty()
                         else -> {
+                            // Plain metadata search only: filename, folder, MIME type and capture date.
+                            // No AI scene labels, generated tags, OCR text or quality classifications.
                             val dateStr = dateFmt.format(Date(m.dateAddedSec * 1000L)).lowercase(Locale.US)
                             m.displayName.lowercase(Locale.US).contains(q) ||
                                 m.bucketName.lowercase(Locale.US).contains(q) ||
                                 m.mimeType.lowercase(Locale.US).contains(q) ||
-                                dateStr.contains(q) ||
-                                entry.searchTags.any { it.lowercase(Locale.US).contains(q) } ||
-                                entry.qualityFlags.any { it.lowercase(Locale.US).contains(q) }
+                                dateStr.contains(q)
                         }
                     }
                 }

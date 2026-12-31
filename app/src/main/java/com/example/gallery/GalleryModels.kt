@@ -87,13 +87,6 @@ data class LogicalMediaEntry(
             ?.filter { it.isNotEmpty() }
             .orEmpty()
 
-    val searchTags: List<String>
-        get() = buildList {
-            version?.tags?.split(",")?.forEach { if (it.isNotBlank()) add(it.trim()) }
-            version?.sceneLabel?.takeIf { it.isNotBlank() }?.let { add(it) }
-            intelligence?.tags?.split(",")?.forEach { if (it.isNotBlank()) add(it.trim()) }
-            intelligence?.ocrSnippet?.takeIf { it.isNotBlank() }?.let { add(it) }
-        }.distinct()
 }
 
 data class DateGroup(

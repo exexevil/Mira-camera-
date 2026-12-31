@@ -247,6 +247,41 @@ class GalleryAndVersionTests {
     }
 
     @Test
+    fun `gallery search is metadata-only and ignores AI scene labels and OCR`() {
+        val item = MediaItem(
+            id = 12L,
+            uri = Uri.parse("content://mira/search/12"),
+            displayName = "MIRA_12.jpg",
+            bucketName = "MIRA",
+            dateAddedSec = 1_000L,
+            sizeBytes = 4_096L,
+            width = 800,
+            height = 800,
+            durationMs = 0L,
+            isVideo = false,
+            mimeType = "image/jpeg",
+        )
+        val intelligence = MediaIntelligenceEntity(
+            mediaUri = item.uri.toString(),
+            tags = "mountain landscape",
+            ocrSnippet = "sample receipt text",
+            qualityFlags = "soft_focus",
+        )
+        val state = GalleryUiState(
+            allItems = listOf(item),
+            intelligenceMap = mapOf(item.uri.toString() to intelligence),
+            searchQuery = "mountain",
+        )
+
+        assertTrue("AI-generated scene tags must not be searchable", state.visibleEntries.isEmpty())
+        assertTrue("OCR snippets must not be searchable", state.copy(searchQuery = "receipt").visibleEntries.isEmpty())
+        assertTrue("Quality classifications must not be searchable", state.copy(searchQuery = "soft_focus").visibleEntries.isEmpty())
+        assertTrue("The old AI keyword shortcut must be removed", state.copy(searchQuery = "ai").visibleEntries.isEmpty())
+        assertEquals(1, state.copy(searchQuery = "MIRA_12").visibleEntries.size)
+        assertEquals(1, state.copy(searchQuery = "image/jpeg").visibleEntries.size)
+    }
+
+    @Test
     fun `dHash and duplicate grouping separate exact and approximate matches`() {
         val w = 36
         val h = 32

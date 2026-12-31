@@ -11,6 +11,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -132,6 +133,8 @@ fun GalleryScreen(
 ) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // Use Compose's stock fling curve for consistent, standard Gallery scroll speed.
+    val standardGalleryFling = ScrollableDefaults.flingBehavior()
 
     var accessState by remember { mutableStateOf(PermissionsHelper.mediaAccessState(context)) }
     var showSearch by remember { mutableStateOf(false) }
@@ -396,7 +399,7 @@ fun GalleryScreen(
                 OutlinedTextField(
                     value = state.searchQuery,
                     onValueChange = viewModel::setSearchQuery,
-                    placeholder = { Text("Search name, album, date, tag (ai, night, nature)…", color = MiraTextMuted) },
+                    placeholder = { Text("Search file name, folder, date or file type…", color = MiraTextMuted) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -418,6 +421,7 @@ fun GalleryScreen(
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    flingBehavior = standardGalleryFling,
                 ) {
                     items(TIMELINE_FILTER_TABS, key = { it.name }) { tab ->
                         val selected = tab == state.activeTab
@@ -534,11 +538,12 @@ fun GalleryScreen(
                         LazyColumn(
                             contentPadding = PaddingValues(12.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
+                            flingBehavior = standardGalleryFling,
                         ) {
                             if (state.smartCollections.isNotEmpty()) {
                                 item(key = "smart_header") {
                                     Text(
-                                        text = "SMART COLLECTIONS",
+                                        text = "QUICK COLLECTIONS",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MiraAmberBright,
                                         modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
@@ -568,7 +573,7 @@ fun GalleryScreen(
                                     )
                                 }
                             } else {
-                                items(state.albumSummaries, key = { it.id }) { album ->
+                                items(state.albumSummaries, key = { it.id }, contentType = { "album" }) { album ->
                                     AlbumListCard(
                                         album = album,
                                         onClick = { viewModel.selectAlbumSummary(album) },
@@ -597,6 +602,7 @@ fun GalleryScreen(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                                 modifier = Modifier.fillMaxSize(),
+                                flingBehavior = standardGalleryFling,
                             ) {
                                 items(
                                     items = state.visibleEntries,
@@ -641,6 +647,7 @@ fun GalleryScreen(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                             modifier = Modifier.fillMaxSize(),
+                            flingBehavior = standardGalleryFling,
                         ) {
                             state.groupedEntries.forEach { group ->
                                 item(
