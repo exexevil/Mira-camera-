@@ -4,6 +4,12 @@ All notable changes to **MIRA Camera** will be documented in this file.
 
 ## [Unreleased]
 
+### UI smoothness and animation performance
+- Move document page thumbnails, page previews and manual-corner source images to Coil-backed asynchronous loading instead of decoding large bitmaps inside Composable execution.
+- Replace editor filter-strip bitmap scaling on the main thread with size-aware asynchronous image loading.
+- Stop repeatedly copying the camera PreviewView into bitmaps while the filter drawer is closed; capture a bounded one-shot thumbnail only when the drawer opens.
+- Centralize short, low-bounce motion timings; defer shutter/flash animation reads to graphics layers and animate document/settings list changes.
+
 ### Android reliability and Google Photos upload queue
 - Refresh camera and microphone permission state when returning from Android Settings, preventing a stale camera-permission gate.
 - Recycle intermediate capture bitmaps and remove temporary camera files on success, cancellation, and failure; treat MediaStore publish failures as failed exports.

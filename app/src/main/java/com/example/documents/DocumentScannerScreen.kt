@@ -18,7 +18,6 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -78,6 +77,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -111,6 +112,8 @@ import com.example.ui.theme.MiraRecordRed
 import com.example.ui.theme.MiraTextMuted
 import com.example.ui.theme.MiraTextPrimary
 import com.example.ui.theme.MiraTextSecondary
+import com.example.ui.theme.MiraMotion
+import coil.compose.AsyncImage
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
@@ -387,30 +390,38 @@ fun DocumentScannerScreen(
                     ) {
                         itemsIndexed(state.pages, key = { _, p -> p.id }) { idx, page ->
                             val selected = idx == state.selectedPageIndex
-                            val thumb = remember(page.previewPath) {
-                                DocumentProcessor.loadBitmapFromPath(page.previewPath, maxDimension = 180)
-                            }
+                            val pageBorderColor by animateColorAsState(
+                                targetValue = if (selected) MiraAmberBright else MiraGlassBorderSubtle,
+                                label = "document_page_border",
+                            )
+                            val pageBorderWidth by animateDpAsState(
+                                targetValue = if (selected) 2.dp else 0.75.dp,
+                                label = "document_page_border_width",
+                            )
                             Box(
                                 modifier = Modifier
+                                    .animateItem(
+                                        fadeInSpec = MiraMotion.itemFadeIn,
+                                        fadeOutSpec = MiraMotion.itemFadeOut,
+                                        placementSpec = MiraMotion.itemPlacement,
+                                    )
                                     .size(56.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(MiraCardSurface)
                                     .border(
-                                        width = if (selected) 2.dp else 0.75.dp,
-                                        color = if (selected) MiraAmberBright else MiraGlassBorderSubtle,
+                                        width = pageBorderWidth,
+                                        color = pageBorderColor,
                                         shape = RoundedCornerShape(8.dp),
                                     )
                                     .clickable { viewModel.selectPage(idx) },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                if (thumb != null) {
-                                    Image(
-                                        bitmap = thumb.asImageBitmap(),
-                                        contentDescription = "Page ${idx + 1}",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
+                                AsyncImage(
+                                    model = File(page.previewPath),
+                                    contentDescription = "Page ${idx + 1}",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
                                 Text(
                                     text = "${idx + 1}",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
@@ -719,15 +730,6 @@ private fun ScannerCameraPreview(
 
 @Composable
 private fun DocumentPagePreview(page: ScannedPageDraft) {
-    val bmp = remember(page.previewPath) {
-        DocumentProcessor.loadBitmapFromPath(page.previewPath, maxDimension = 1600)
-    }
-    DisposableEffect(bmp) {
-        val current = bmp
-        onDispose {
-            if (current != null && !current.isRecycled) current.recycle()
-        }
-    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -735,17 +737,13 @@ private fun DocumentPagePreview(page: ScannedPageDraft) {
             .padding(14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        if (bmp != null) {
-            Surface(shape = RoundedCornerShape(8.dp), color = Color.White) {
-                Image(
-                    bitmap = bmp.asImageBitmap(),
-                    contentDescription = "Scanned page preview",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        } else {
-            CircularProgressIndicator(color = MiraAmberBright)
+        Surface(shape = RoundedCornerShape(8.dp), color = Color.White) {
+            AsyncImage(
+                model = File(page.previewPath),
+                contentDescription = "Scanned page preview",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
@@ -756,9 +754,6 @@ private fun ManualCornerEditor(
     onCancel: () -> Unit,
     onApply: (DocQuad) -> Unit,
 ) {
-    val orig = remember(page.originalPath) {
-        BitmapFactory.decodeFile(page.originalPath)
-    }
     var quad by remember(page.id) { mutableStateOf(page.quad) }
     var activeCorner by remember { mutableIntStateOf(-1) }
 
@@ -797,14 +792,12 @@ private fun ManualCornerEditor(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            if (orig != null) {
-                Image(
-                    bitmap = orig.asImageBitmap(),
-                    contentDescription = "Original page for corner adjustment",
-                    contentScale = ContentScale.FillBounds,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+            AsyncImage(
+                model = File(page.originalPath),
+                contentDescription = "Original page for corner adjustment",
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier.fillMaxSize(),
+            )
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val pts = quad.asList().map { Offset(it.x * size.width, it.y * size.height) }
                 val path = Path().apply {

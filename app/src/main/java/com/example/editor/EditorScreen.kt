@@ -79,6 +79,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.ImageFormatOption
 import com.example.core.MiraHaptics
@@ -475,11 +476,6 @@ fun EditorScreen(
                             }
                         }
                         EditorCategory.FILTERS -> {
-                            val refThumb = remember(state.originalPreview) {
-                                state.originalPreview?.let {
-                                    android.graphics.Bitmap.createScaledBitmap(it, 120, 120, true).asImageBitmap()
-                                } ?: FilterProcessor.createStudioReferenceBitmap(120).asImageBitmap()
-                            }
                             Column {
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     items(state.allFilters, key = { it.id }) { filter ->
@@ -500,8 +496,8 @@ fun EditorScreen(
                                                     }
                                                 },
                                         ) {
-                                            Image(
-                                                bitmap = refThumb,
+                                            AsyncImage(
+                                                model = photoUri,
                                                 contentDescription = filter.name,
                                                 contentScale = ContentScale.Crop,
                                                 colorFilter = cf,

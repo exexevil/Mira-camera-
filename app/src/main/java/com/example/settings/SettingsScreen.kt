@@ -53,6 +53,7 @@ import com.example.ui.theme.MiraGraphite
 import com.example.ui.theme.MiraTextMuted
 import com.example.ui.theme.MiraTextPrimary
 import com.example.ui.theme.MiraTextSecondary
+import com.example.ui.theme.MiraMotion
 import java.util.Locale
 
 @Composable
@@ -162,10 +163,18 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(filteredCategories, key = { it.name }) { cat ->
-                SettingsCategoryCard(
-                    category = cat,
-                    onClick = { activeCategory = cat },
-                )
+                Box(
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = MiraMotion.itemFadeIn,
+                        fadeOutSpec = MiraMotion.itemFadeOut,
+                        placementSpec = MiraMotion.itemPlacement,
+                    )
+                ) {
+                    SettingsCategoryCard(
+                        category = cat,
+                        onClick = { activeCategory = cat },
+                    )
+                }
             }
             if (filteredCategories.isEmpty()) {
                 item {

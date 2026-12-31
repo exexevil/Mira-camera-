@@ -19,10 +19,6 @@ import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -95,7 +91,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -133,6 +128,7 @@ import com.example.ui.theme.MiraOnAmber
 import com.example.ui.theme.MiraPillBadge
 import com.example.ui.theme.MiraRecordRed
 import com.example.ui.theme.MiraTextPrimary
+import com.example.ui.theme.MiraMotion
 import com.example.ui.theme.MiraTextSecondary
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -242,26 +238,30 @@ fun CameraScreen(
     var isLandscapeFrame by remember { mutableStateOf(false) }
     var lastFaceMeterTimeMs by remember { mutableLongStateOf(0L) }
 
-    // Periodically sample low-res live viewfinder bitmap for accurate filter carousel thumbnails
+    // Take one preview sample after the drawer finishes entering. Continuous PreviewView
+    // readbacks every 1.4 seconds were doing unnecessary GPU-to-CPU copies while the drawer
+    // was closed and could interrupt scrolling/animations on low-memory devices.
     LaunchedEffect(state.isReady, state.showFilterDrawer) {
-        while (true) {
-            if (state.showFilterDrawer) {
+        if (!state.isReady || !state.showFilterDrawer) return@LaunchedEffect
+
+        repeat(2) {
+            delay(260L)
+            val bmp = previewView.bitmap
+            if (bmp != null && bmp.width > 16 && bmp.height > 16) {
                 runCatching {
-                    val bmp = previewView.bitmap
-                    if (bmp != null && bmp.width > 16 && bmp.height > 16) {
-                        val scaled = Bitmap.createScaledBitmap(bmp, 128, 128, true)
-                        val old = filterPreviewBitmap
-                        filterPreviewBitmap = scaled
-                        if (old != null && old !== scaled && !old.isRecycled) {
-                            old.recycle()
-                        }
-                        if (bmp !== scaled && !bmp.isRecycled) {
-                            bmp.recycle()
-                        }
+                    val scaled = Bitmap.createScaledBitmap(bmp, 128, 128, true)
+                    val old = filterPreviewBitmap
+                    filterPreviewBitmap = scaled
+                    if (old != null && old !== scaled && !old.isRecycled) {
+                        old.recycle()
                     }
                 }
+                if (!bmp.isRecycled && bmp !== filterPreviewBitmap) {
+                    bmp.recycle()
+                }
+                return@LaunchedEffect
             }
-            delay(1400L)
+            bmp?.takeIf { !it.isRecycled }?.recycle()
         }
     }
 
@@ -358,7 +358,11 @@ fun CameraScreen(
             flashAlphaTarget = 0f
         }
     }
-    val flashAlpha by animateFloatAsState(flashAlphaTarget, tween(90), label = "shutter_flash")
+    val flashAlpha by animateFloatAsState(
+        targetValue = flashAlphaTarget,
+        animationSpec = MiraMotion.flash,
+        label = "shutter_flash",
+    )
 
     // Live hardware GPU RenderEffect for real-time filter preview (API 31+ / Android 12–16 incl. realme C31 Android 13!)
     val activeMatrix = remember(state.selectedFilterId, state.filterIntensity, state.customPresets) {
@@ -717,22 +721,20 @@ fun CameraScreen(
                     )
                 }
 
-                // Mechanical shutter flash strictly clipped to preview frame
-                if (flashAlpha > 0.01f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .alpha(flashAlpha)
-                            .background(Color.White)
-                    )
-                }
+                // Keep the flash layer composed and defer alpha reads to the draw phase.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = flashAlpha }
+                        .background(Color.White)
+                )
             }
 
             // Floating Quick Tools Drawer (Histogram, Peaking, Zebra, Level, Faces)
             androidx.compose.animation.AnimatedVisibility(
                 visible = state.showQuickSettings,
-                enter = fadeIn() + slideInVertically { -it / 2 },
-                exit = fadeOut() + slideOutVertically { -it / 2 },
+                enter = MiraMotion.overlayEnter(fromTop = true),
+                exit = MiraMotion.overlayExit(fromTop = true),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -778,8 +780,8 @@ fun CameraScreen(
             // Transient status toast pill
             androidx.compose.animation.AnimatedVisibility(
                 visible = state.statusToast != null || state.errorMessage != null,
-                enter = fadeIn(),
-                exit = fadeOut(),
+                enter = androidx.compose.animation.fadeIn(animationSpec = MiraMotion.itemFadeIn),
+                exit = androidx.compose.animation.fadeOut(animationSpec = MiraMotion.itemFadeOut),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 14.dp),
@@ -804,8 +806,8 @@ fun CameraScreen(
             // Live Filter Carousel Drawer floating over bottom edge without resizing PreviewView
             androidx.compose.animation.AnimatedVisibility(
                 visible = state.showFilterDrawer,
-                enter = fadeIn() + slideInVertically { it / 2 },
-                exit = fadeOut() + slideOutVertically { it / 2 },
+                enter = MiraMotion.overlayEnter(),
+                exit = MiraMotion.overlayExit(),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 6.dp),
@@ -830,8 +832,8 @@ fun CameraScreen(
             // Pro Manual Control Panel floating over bottom edge without resizing PreviewView
             androidx.compose.animation.AnimatedVisibility(
                 visible = state.showProPanel,
-                enter = fadeIn() + slideInVertically { it / 2 },
-                exit = fadeOut() + slideOutVertically { it / 2 },
+                enter = MiraMotion.overlayEnter(),
+                exit = MiraMotion.overlayExit(),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 6.dp),
@@ -1109,6 +1111,7 @@ private fun ShutterButton(
 ) {
     val scale by animateFloatAsState(
         targetValue = if (isCapturing || burstCount > 0) 0.9f else 1f,
+        animationSpec = MiraMotion.pressScale,
         label = "shutter_scale",
     )
 
@@ -1116,7 +1119,10 @@ private fun ShutterButton(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(80.dp)
-            .scale(scale)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .testTag("shutter_button")
             .pointerInput(isVideoMode) {
                 detectTapGestures(

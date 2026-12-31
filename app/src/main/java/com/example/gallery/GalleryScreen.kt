@@ -111,6 +111,7 @@ import com.example.ui.theme.MiraOnAmber
 import com.example.ui.theme.MiraRecordRed
 import com.example.ui.theme.MiraTextMuted
 import com.example.ui.theme.MiraTextPrimary
+import com.example.ui.theme.MiraMotion
 import com.example.ui.theme.MiraTextSecondary
 
 private val TIMELINE_FILTER_TABS = listOf(
@@ -406,7 +407,11 @@ fun GalleryScreen(
             }
 
             // Expandable Search Bar
-            AnimatedVisibility(visible = showSearch) {
+            AnimatedVisibility(
+                visible = showSearch,
+                enter = MiraMotion.searchEnter(),
+                exit = MiraMotion.searchExit(),
+            ) {
                 OutlinedTextField(
                     value = state.searchQuery,
                     onValueChange = viewModel::setSearchQuery,
