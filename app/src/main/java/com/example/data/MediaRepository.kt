@@ -361,8 +361,10 @@ class MediaRepository(private val context: Context) {
                 }
             }
         }
-        return if (limit != Int.MAX_VALUE && list.size > limit && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            list.subList(offset.coerceAtMost(list.size), (offset + limit).coerceAtMost(list.size))
+        return if (limit != Int.MAX_VALUE && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            val start = offset.coerceIn(0, list.size)
+            val end = (offset.toLong() + limit.toLong()).coerceAtMost(list.size.toLong()).toInt()
+            if (start >= end) emptyList() else list.subList(start, end)
         } else {
             list
         }
@@ -461,8 +463,10 @@ class MediaRepository(private val context: Context) {
                 }
             }
         }
-        return if (limit != Int.MAX_VALUE && list.size > limit && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            list.subList(offset.coerceAtMost(list.size), (offset + limit).coerceAtMost(list.size))
+        return if (limit != Int.MAX_VALUE && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            val start = offset.coerceIn(0, list.size)
+            val end = (offset.toLong() + limit.toLong()).coerceAtMost(list.size.toLong()).toInt()
+            if (start >= end) emptyList() else list.subList(start, end)
         } else {
             list
         }

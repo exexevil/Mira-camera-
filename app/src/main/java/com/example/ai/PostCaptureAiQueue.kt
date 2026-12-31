@@ -169,15 +169,17 @@ object PostCaptureAiQueue {
                     maxDimension = 8192,
                 ) ?: error("Unable to decode original capture")
 
-                val (enhanced, info) = aiEngine.enhanceForCapture(
-                    source = decoded,
-                    settings = req.aiSettings,
-                    safeTransientBudgetBytes = hw.safeTransientBufferBytes,
-                    forceStripFallback = profile.useStripFallbackAlways,
-                )
+                var enhancedBitmap: android.graphics.Bitmap? = null
+                try {
+                    val (enhanced, info) = aiEngine.enhanceForCapture(
+                        source = decoded,
+                        settings = req.aiSettings,
+                        safeTransientBudgetBytes = hw.safeTransientBufferBytes,
+                        forceStripFallback = profile.useStripFallbackAlways,
+                    )
+                    enhancedBitmap = enhanced
 
-                val saved = try {
-                    ImageExportHelper.saveBitmapToMediaStore(
+                    val saved = ImageExportHelper.saveBitmapToMediaStore(
                         context = context,
                         bitmap = enhanced,
                         format = if (req.format == ImageFormatOption.PNG) ImageFormatOption.PNG else ImageFormatOption.JPEG,
@@ -188,13 +190,13 @@ object PostCaptureAiQueue {
                         sourceUriForExif = req.originalUri,
                         preserveExif = req.preserveExif,
                         stripLocation = req.stripLocation,
-                    )
-                } finally {
-                    if (enhanced !== decoded && !enhanced.isRecycled) enhanced.recycle()
-                    if (!decoded.isRecycled) decoded.recycle()
-                } ?: error("Could not save AI-enhanced derivative")
+                    ) ?: error("Could not save AI-enhanced derivative")
 
-                Triple(saved.uri, info, mediaRepo.querySizeBytes(saved.uri))
+                    Triple(saved.uri, info, mediaRepo.querySizeBytes(saved.uri))
+                } finally {
+                    enhancedBitmap?.takeIf { it !== decoded && !it.isRecycled }?.recycle()
+                    if (!decoded.isRecycled) decoded.recycle()
+                }
             }
 
             val (aiUri, info, aiSize) = result

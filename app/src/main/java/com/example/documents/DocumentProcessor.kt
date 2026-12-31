@@ -467,7 +467,13 @@ object DocumentProcessor {
                 resolver.openOutputStream(uri)?.use { out ->
                     sourcePdf.inputStream().use { input -> input.copyTo(out) }
                 } ?: error("Failed opening PDF stream")
-                resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+                val publishedRows = resolver.update(
+                    uri,
+                    ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
+                    null,
+                    null,
+                )
+                check(publishedRows > 0) { "Failed to publish PDF in MediaStore" }
                 uri
             }.onFailure {
                 runCatching { resolver.delete(uri, null, null) }

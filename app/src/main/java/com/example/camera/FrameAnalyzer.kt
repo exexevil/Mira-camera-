@@ -27,13 +27,24 @@ data class TelemetryFrame(
     override fun equals(other: Any?): Boolean = other is TelemetryFrame &&
         meanLuma == other.meanLuma &&
         highlightClipPercent == other.highlightClipPercent &&
-        peakingPoints.size == other.peakingPoints.size &&
-        zebraPoints.size == other.zebraPoints.size &&
         luminanceBins.contentEquals(other.luminanceBins) &&
-        redBins.contentEquals(other.redBins)
+        redBins.contentEquals(other.redBins) &&
+        greenBins.contentEquals(other.greenBins) &&
+        blueBins.contentEquals(other.blueBins) &&
+        peakingPoints == other.peakingPoints &&
+        zebraPoints == other.zebraPoints
 
-    override fun hashCode(): Int =
-        luminanceBins.contentHashCode() * 31 + meanLuma.hashCode()
+    override fun hashCode(): Int {
+        var result = if (meanLuma == 0f) 0 else meanLuma.toBits()
+        result = 31 * result + if (highlightClipPercent == 0f) 0 else highlightClipPercent.toBits()
+        result = 31 * result + luminanceBins.contentHashCode()
+        result = 31 * result + redBins.contentHashCode()
+        result = 31 * result + greenBins.contentHashCode()
+        result = 31 * result + blueBins.contentHashCode()
+        result = 31 * result + peakingPoints.hashCode()
+        result = 31 * result + zebraPoints.hashCode()
+        return result
+    }
 }
 
 /**
@@ -67,9 +78,11 @@ class MiraFrameAnalyzer(
     )
 
     private val smoother = FaceBoxSmoother()
+    private val faceStateLock = Any()
     private val isDetectingFace = AtomicBoolean(false)
     private var lastFaceRunMs = 0L
     private var lastTelemetryMs = 0L
+    @Volatile
     private var isClosed = false
 
     @OptIn(ExperimentalGetImage::class)
@@ -80,6 +93,10 @@ class MiraFrameAnalyzer(
         }
 
         var delegatedCloseToMlKit = false
+        val imageCloseGuard = AtomicBoolean(false)
+        fun closeImageOnce() {
+            if (imageCloseGuard.compareAndSet(false, true)) image.close()
+        }
         try {
             val now = SystemClock.elapsedRealtime()
             val wantOverlayTelemetry = isHistogramEnabled() || isPeakingEnabled() || isZebraEnabled()
@@ -95,15 +112,13 @@ class MiraFrameAnalyzer(
 
             // 2. Real-time bundled ML Kit Face Tracking (throttled ~110ms + non-overlapping guard)
             if (!wantFaces) {
-                smoother.clear()
+                synchronized(faceStateLock) { smoother.clear() }
                 onFacesUpdated(emptyList())
             } else if ((now - lastFaceRunMs) >= 110L && isDetectingFace.compareAndSet(false, true)) {
                 val mediaImage = image.image
                 val (pvW, pvH) = getPreviewSize()
                 if (mediaImage != null && pvW > 0 && pvH > 0) {
                     lastFaceRunMs = now
-                    delegatedCloseToMlKit = true
-
                     val rot = image.imageInfo.rotationDegrees
                     val rawW = image.width
                     val rawH = image.height
@@ -115,8 +130,11 @@ class MiraFrameAnalyzer(
                     val mirror = isFrontCamera()
                     val inputImage = InputImage.fromMediaImage(mediaImage, rot)
 
+                    // Keep ownership of ImageProxy until the completion listener is registered.
+                    // If ML Kit rejects the input synchronously, finally still closes the image.
                     faceDetector.process(inputImage)
                         .addOnSuccessListener { faces ->
+                            if (isClosed || !isFaceTrackingEnabled()) return@addOnSuccessListener
                             val mapped = faces.mapNotNull { face ->
                                 val box = face.boundingBox
                                 val norm = CoordinateMapper.mapFaceRectToPreview(
@@ -137,15 +155,38 @@ class MiraFrameAnalyzer(
                                 ) ?: return@mapNotNull null
                                 face.trackingId to norm
                             }
-                            onFacesUpdated(smoother.update(mapped, SystemClock.elapsedRealtime()))
+                            val updated = synchronized(faceStateLock) {
+                                if (isClosed || !isFaceTrackingEnabled()) {
+                                    smoother.clear()
+                                    emptyList()
+                                } else {
+                                    smoother.update(mapped, SystemClock.elapsedRealtime())
+                                }
+                            }
+                            if (!isClosed && isFaceTrackingEnabled()) {
+                                runCatching { onFacesUpdated(updated) }
+                            }
                         }
                         .addOnFailureListener {
-                            onFacesUpdated(smoother.update(emptyList(), SystemClock.elapsedRealtime()))
+                            if (!isClosed && isFaceTrackingEnabled()) {
+                                val updated = synchronized(faceStateLock) {
+                                    if (isClosed || !isFaceTrackingEnabled()) {
+                                        smoother.clear()
+                                        emptyList()
+                                    } else {
+                                        smoother.update(emptyList(), SystemClock.elapsedRealtime())
+                                    }
+                                }
+                                if (!isClosed && isFaceTrackingEnabled()) {
+                                    runCatching { onFacesUpdated(updated) }
+                                }
+                            }
                         }
                         .addOnCompleteListener {
                             isDetectingFace.set(false)
-                            image.close()
+                            closeImageOnce()
                         }
+                    delegatedCloseToMlKit = true
                 } else {
                     isDetectingFace.set(false)
                 }
@@ -154,7 +195,7 @@ class MiraFrameAnalyzer(
             isDetectingFace.set(false)
         } finally {
             if (!delegatedCloseToMlKit) {
-                image.close()
+                closeImageOnce()
             }
         }
     }
@@ -192,6 +233,9 @@ class MiraFrameAnalyzer(
         val crop = image.cropRect
         val (pvW, pvH) = getPreviewSize()
 
+        val yBase = yBuf.position()
+        val uBase = uBuf.position()
+        val vBase = vBuf.position()
         val yLimit = yBuf.limit()
         val uLimit = uBuf.limit()
         val vLimit = vBuf.limit()
@@ -203,17 +247,17 @@ class MiraFrameAnalyzer(
             val vRow = (y shr 1) * vPlane.rowStride
 
             for (x in crop.left + step until (crop.right - step) step step) {
-                val yi = yRow + x * yPlane.pixelStride
-                if (yi >= yLimit) continue
+                val yi = yBase + yRow + x * yPlane.pixelStride
+                if (yi < yBase || yi >= yLimit) continue
                 val luma = yBuf.get(yi).toInt() and 0xFF
                 sumLuma += luma
                 sampleCount++
 
                 if (wantHist) {
                     yBins[(luma shr 3).coerceIn(0, 31)]++
-                    val ui = uvRow + (x shr 1) * uPlane.pixelStride
-                    val vi = vRow + (x shr 1) * vPlane.pixelStride
-                    if (ui < uLimit && vi < vLimit) {
+                    val ui = uBase + uvRow + (x shr 1) * uPlane.pixelStride
+                    val vi = vBase + vRow + (x shr 1) * vPlane.pixelStride
+                    if (ui >= uBase && vi >= vBase && ui < uLimit && vi < vLimit) {
                         val u = (uBuf.get(ui).toInt() and 0xFF) - 128
                         val v = (vBuf.get(vi).toInt() and 0xFF) - 128
                         // Genuine ITU-R BT.601 integer conversion
@@ -235,9 +279,9 @@ class MiraFrameAnalyzer(
                 }
 
                 if (wantPeak && peaking.size < 160) {
-                    val ri = yRow + (x + step) * yPlane.pixelStride
-                    val di = yNextRow + x * yPlane.pixelStride
-                    if (ri < yLimit && di < yLimit) {
+                    val ri = yBase + yRow + (x + step) * yPlane.pixelStride
+                    val di = yBase + yNextRow + x * yPlane.pixelStride
+                    if (ri >= yBase && di >= yBase && ri < yLimit && di < yLimit) {
                         val edge = abs(luma - (yBuf.get(ri).toInt() and 0xFF)) +
                             abs(luma - (yBuf.get(di).toInt() and 0xFF))
                         if (edge >= 62) {
@@ -323,7 +367,7 @@ class MiraFrameAnalyzer(
 
     fun close() {
         isClosed = true
-        smoother.clear()
+        synchronized(faceStateLock) { smoother.clear() }
         runCatching { faceDetector.close() }
     }
 }

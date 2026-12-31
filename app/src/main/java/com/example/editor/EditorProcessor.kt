@@ -251,36 +251,65 @@ object EditorProcessor {
         val w = src.width
         val h = src.height
         val strength = amount.coerceIn(0f, 1f) * 0.85f
-        val pixels = IntArray(w * h)
-        val out = IntArray(w * h)
-        src.getPixels(pixels, 0, w, 0, 0, w, h)
-        System.arraycopy(pixels, 0, out, 0, pixels.size)
+        val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
 
-        for (y in 1 until h - 1) {
-            val rowOff = y * w
-            for (x in 1 until w - 1) {
-                val i = rowOff + x
-                val c = pixels[i]
-                val l = pixels[i - 1]
-                val r = pixels[i + 1]
-                val u = pixels[i - w]
-                val d = pixels[i + w]
+        // A 4-neighbour unsharp kernel only needs the previous/current/next rows.
+        // Avoid two width*height IntArrays, which can add hundreds of MB on large photos.
+        var previousRow = IntArray(w)
+        var currentRow = IntArray(w)
+        var nextRow = IntArray(w)
+        val outputRow = IntArray(w)
 
-                val rc = (c shr 16) and 0xFF
-                val gc = (c shr 8) and 0xFF
-                val bc = c and 0xFF
-
-                val rLap = 4 * rc - ((l shr 16) and 0xFF) - ((r shr 16) and 0xFF) - ((u shr 16) and 0xFF) - ((d shr 16) and 0xFF)
-                val gLap = 4 * gc - ((l shr 8) and 0xFF) - ((r shr 8) and 0xFF) - ((u shr 8) and 0xFF) - ((d shr 8) and 0xFF)
-                val bLap = 4 * bc - (l and 0xFF) - (r and 0xFF) - (u and 0xFF) - (d and 0xFF)
-
-                val nr = (rc + rLap * strength * 0.35f).toInt().coerceIn(0, 255)
-                val ng = (gc + gLap * strength * 0.35f).toInt().coerceIn(0, 255)
-                val nb = (bc + bLap * strength * 0.35f).toInt().coerceIn(0, 255)
-                out[i] = (c and 0xFF000000.toInt()) or (nr shl 16) or (ng shl 8) or nb
+        try {
+            src.getPixels(currentRow, 0, w, 0, 0, w, 1)
+            if (h > 1) {
+                src.getPixels(nextRow, 0, w, 0, 1, w, 1)
+            } else {
+                currentRow.copyInto(nextRow)
             }
+
+            for (y in 0 until h) {
+                for (x in 0 until w) {
+                    val c = currentRow[x]
+                    if (x == 0 || x == w - 1 || y == 0 || y == h - 1) {
+                        outputRow[x] = c
+                        continue
+                    }
+
+                    val l = currentRow[x - 1]
+                    val r = currentRow[x + 1]
+                    val u = previousRow[x]
+                    val d = nextRow[x]
+
+                    val rc = (c shr 16) and 0xFF
+                    val gc = (c shr 8) and 0xFF
+                    val bc = c and 0xFF
+
+                    val rLap = 4 * rc - ((l shr 16) and 0xFF) - ((r shr 16) and 0xFF) - ((u shr 16) and 0xFF) - ((d shr 16) and 0xFF)
+                    val gLap = 4 * gc - ((l shr 8) and 0xFF) - ((r shr 8) and 0xFF) - ((u shr 8) and 0xFF) - ((d shr 8) and 0xFF)
+                    val bLap = 4 * bc - (l and 0xFF) - (r and 0xFF) - (u and 0xFF) - (d and 0xFF)
+
+                    val nr = (rc + rLap * strength * 0.35f).toInt().coerceIn(0, 255)
+                    val ng = (gc + gLap * strength * 0.35f).toInt().coerceIn(0, 255)
+                    val nb = (bc + bLap * strength * 0.35f).toInt().coerceIn(0, 255)
+                    outputRow[x] = (c and 0xFF000000.toInt()) or (nr shl 16) or (ng shl 8) or nb
+                }
+                result.setPixels(outputRow, 0, w, 0, y, w, 1)
+
+                if (y + 1 < h) {
+                    val recycledBuffer = previousRow
+                    previousRow = currentRow
+                    currentRow = nextRow
+                    nextRow = recycledBuffer
+                    val nextY = (y + 2).coerceAtMost(h - 1)
+                    src.getPixels(nextRow, 0, w, 0, nextY, w, 1)
+                }
+            }
+            return result
+        } catch (t: Throwable) {
+            if (!result.isRecycled) result.recycle()
+            throw t
         }
-        return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
     }
 
     private fun buildHueRotationMatrix(degrees: Float): ColorMatrix {
