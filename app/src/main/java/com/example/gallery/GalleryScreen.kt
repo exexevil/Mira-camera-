@@ -165,31 +165,12 @@ fun GalleryScreen(
         viewModel.clearPendingIntentSender(succeeded = result.resultCode == Activity.RESULT_OK)
     }
 
-    val gphotosAuthLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            viewModel.handleGooglePhotosAuthResult(result.data)
-        } else {
-            viewModel.clearPendingGooglePhotosAuthSender()
-        }
-    }
-
     LaunchedEffect(state.pendingIntentSender) {
         val sender = state.pendingIntentSender ?: return@LaunchedEffect
         runCatching {
             intentSenderLauncher.launch(IntentSenderRequest.Builder(sender).build())
         }.onFailure {
             viewModel.clearPendingIntentSender(succeeded = false)
-        }
-    }
-
-    LaunchedEffect(state.pendingGooglePhotosAuthSender) {
-        val sender = state.pendingGooglePhotosAuthSender ?: return@LaunchedEffect
-        runCatching {
-            gphotosAuthLauncher.launch(IntentSenderRequest.Builder(sender).build())
-        }.onFailure {
-            viewModel.clearPendingGooglePhotosAuthSender()
         }
     }
 

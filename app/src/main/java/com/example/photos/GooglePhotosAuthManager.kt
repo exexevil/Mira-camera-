@@ -143,15 +143,14 @@ class GooglePhotosAuthManager {
                         GooglePhotosAuthOutcome.Authorized(token)
                     } else {
                         val hasPendingIntent = result.containsKey(AccountManager.KEY_INTENT)
-                        GooglePhotosAuthOutcome.SetupRequired(
-                            if (hasPendingIntent) {
-                                "Morphe MicroG needs account selection or consent. Reconnect from MIRA Camera Settings.",
-                            } else {
-                                result.getString(AccountManager.KEY_ERROR_MESSAGE)
-                                    ?.takeIf { it.isNotBlank() }
-                                    ?: "Morphe MicroG did not return a Photos upload token. Check the Google account and app consent in MicroG.",
-                            },
-                        )
+                        val message = if (hasPendingIntent) {
+                            "Morphe MicroG needs account selection or consent. Reconnect from MIRA Camera Settings."
+                        } else {
+                            result.getString(AccountManager.KEY_ERROR_MESSAGE)
+                                ?.takeIf { it.isNotBlank() }
+                                ?: "Morphe MicroG did not return a Photos upload token. Check the Google account and app consent in MicroG."
+                        }
+                        GooglePhotosAuthOutcome.SetupRequired(message)
                     }
                 } catch (error: Exception) {
                     mapAuthError(error)

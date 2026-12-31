@@ -1,7 +1,6 @@
 package com.example.gallery
 
 import android.app.Application
-import android.content.Intent
 import android.content.IntentSender
 import android.net.Uri
 import android.os.Build
@@ -32,7 +31,6 @@ import com.example.data.MiraDatabase
 import com.example.data.PhotoVersionEntity
 import com.example.data.PhotoVersionType
 import com.example.documents.DocumentProcessor
-import com.example.photos.GooglePhotosAuthOutcome
 import com.example.photos.GooglePhotosQueueSummary
 import com.example.photos.GooglePhotosUploadRepository
 import kotlinx.coroutines.CancellationException
@@ -84,7 +82,6 @@ data class GalleryUiState(
     val isScanningDuplicates: Boolean = false,
     val statusMessage: String? = null,
     val pendingIntentSender: IntentSender? = null,
-    val pendingGooglePhotosAuthSender: IntentSender? = null,
     val uploadStatesByUri: Map<String, GooglePhotosUploadEntity> = emptyMap(),
     val uploadSummary: GooglePhotosQueueSummary = GooglePhotosQueueSummary(),
     val errorMessage: String? = null,
@@ -333,7 +330,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     private var refreshJob: Job? = null
     private var indexJob: Job? = null
     private var sortAppliedFromPrefs = false
-    private var pendingUploadEntriesAfterAuth: List<LogicalMediaEntry> = emptyList()
 
     init {
         viewModelScope.launch {
@@ -1023,77 +1019,17 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun requestUploadToGooglePhotos(entries: List<LogicalMediaEntry>) {
         if (entries.isEmpty()) return
+        if (!_uiState.value.settings.googlePhotosAccountConnected) {
+            _uiState.update {
+                it.copy(
+                    statusMessage = "Connect Morphe MicroG in Settings → Google Photos Backup, then retry the upload."
+                )
+            }
+            return
+        }
         viewModelScope.launch {
-            val ctx = getApplication<Application>()
-            val settings = _uiState.value.settings
-            if (!settings.googlePhotosAccountConnected) {
-                when (val auth = uploadRepo.getAuthManager().authorize(ctx)) {
-                    is GooglePhotosAuthOutcome.Authorized -> {
-                        settingsRepo.update { it.copy(googlePhotosAccountConnected = true) }
-                        enqueueResolvedEntries(entries, settings.copy(googlePhotosAccountConnected = true))
-                    }
-                    is GooglePhotosAuthOutcome.NeedsResolution -> {
-                        pendingUploadEntriesAfterAuth = entries
-                        _uiState.update { it.copy(pendingGooglePhotosAuthSender = auth.intentSender) }
-                    }
-                    is GooglePhotosAuthOutcome.SetupRequired -> {
-                        _uiState.update {
-                            it.copy(
-                                statusMessage = auth.reason,
-                                selectedUris = emptySet(),
-                                isSelectionMode = false,
-                            )
-                        }
-                    }
-                    is GooglePhotosAuthOutcome.Cancelled -> {
-                        _uiState.update { it.copy(statusMessage = "Google Photos sign-in cancelled") }
-                    }
-                    is GooglePhotosAuthOutcome.Error -> {
-                        _uiState.update { it.copy(statusMessage = auth.message) }
-                    }
-                }
-                return@launch
-            }
-            enqueueResolvedEntries(entries, settings)
+            enqueueResolvedEntries(entries, _uiState.value.settings)
         }
-    }
-
-    fun handleGooglePhotosAuthResult(resultData: Intent?) {
-        val pending = pendingUploadEntriesAfterAuth
-        pendingUploadEntriesAfterAuth = emptyList()
-        _uiState.update { it.copy(pendingGooglePhotosAuthSender = null) }
-
-        val ctx = getApplication<Application>()
-        when (val outcome = uploadRepo.getAuthManager().handleResolutionResult(ctx, resultData)) {
-            is GooglePhotosAuthOutcome.Authorized -> {
-                viewModelScope.launch {
-                    settingsRepo.update { it.copy(googlePhotosAccountConnected = true) }
-                    val updated = _uiState.value.settings.copy(googlePhotosAccountConnected = true)
-                    if (pending.isNotEmpty()) {
-                        enqueueResolvedEntries(pending, updated)
-                    } else {
-                        _uiState.update { it.copy(statusMessage = "Google Photos connected") }
-                    }
-                }
-            }
-            is GooglePhotosAuthOutcome.SetupRequired -> {
-                _uiState.update { it.copy(statusMessage = outcome.reason) }
-            }
-            is GooglePhotosAuthOutcome.Cancelled -> {
-                _uiState.update { it.copy(statusMessage = "Google Photos authorization cancelled") }
-            }
-            is GooglePhotosAuthOutcome.Error -> {
-                _uiState.update { it.copy(statusMessage = outcome.message) }
-            }
-            is GooglePhotosAuthOutcome.NeedsResolution -> {
-                _uiState.update { it.copy(statusMessage = "Additional authorization required") }
-            }
-        }
-    }
-
-    fun clearPendingGooglePhotosAuthSender() {
-        pendingUploadEntriesAfterAuth = emptyList()
-        _uiState.update { it.copy(pendingGooglePhotosAuthSender = null) }
     }
 
     private suspend fun enqueueResolvedEntries(
