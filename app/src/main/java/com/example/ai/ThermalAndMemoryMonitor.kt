@@ -165,6 +165,12 @@ object ThermalAndMemoryMonitor {
         updateState(memoryPressureLevel = level, lastTrimLabel = label)
     }
 
+    /** Clears stale foreground pressure after returning from the background. */
+    fun onAppForeground() {
+        updateState(memoryPressureLevel = 0)
+        pollThermalHeadroomIfDue()
+    }
+
     /**
      * Pure profile resolver so thermal and memory downgrade logic is directly unit-testable.
      */
