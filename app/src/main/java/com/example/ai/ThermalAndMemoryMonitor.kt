@@ -193,8 +193,12 @@ object ThermalAndMemoryMonitor {
         isBatterySaver: Boolean,
         memoryPressureLevel: Int,
     ): AdaptiveQualityProfile {
-        val severeMemory = memoryPressureLevel in
-            ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW..ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+        // Only the two foreground running-process pressure callbacks should
+        // activate the expensive LOW_MEMORY safeguards. Background/cache trim
+        // callbacks (20/40/60/80) must not be treated as active inference pressure.
+        val severeMemory =
+            memoryPressureLevel == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+                memoryPressureLevel == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
         val severeThermal = thermalState == ThermalStateLabel.SEVERE ||
             (!thermalHeadroom.isNaN() && thermalHeadroom >= 0.95f)
         val moderateThermal = thermalState == ThermalStateLabel.MODERATE ||
