@@ -153,16 +153,26 @@ object ThermalAndMemoryMonitor {
     }
 
     fun onTrimMemory(level: Int) {
-        val label = when {
-            level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> "COMPLETE"
-            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> "CRITICAL"
-            level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> "BACKGROUND"
-            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> "RUNNING_LOW"
-            level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> "UI_HIDDEN"
-            else -> "MODERATE ($level)"
-        }
+        val label = resolveTrimMemoryLabel(level)
         CrashDiagnostics.record("Memory", "onTrimMemory=$label")
         updateState(memoryPressureLevel = level, lastTrimLabel = label)
+    }
+
+    /**
+     * Trim levels use two separate numeric bands: running-process pressure (5/10/15)
+     * and background/cache pressure (20/40/60/80). Check the higher background
+     * band first so those callbacks are never mistaken for foreground pressure.
+     */
+    @Suppress("DEPRECATION")
+    internal fun resolveTrimMemoryLabel(level: Int): String = when {
+        level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> "COMPLETE"
+        level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE -> "MODERATE"
+        level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> "BACKGROUND"
+        level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> "UI_HIDDEN"
+        level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> "RUNNING_CRITICAL"
+        level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> "RUNNING_LOW"
+        level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> "RUNNING_MODERATE"
+        else -> "UNKNOWN ($level)"
     }
 
     /** Clears stale foreground pressure after returning from the background. */
@@ -183,7 +193,8 @@ object ThermalAndMemoryMonitor {
         isBatterySaver: Boolean,
         memoryPressureLevel: Int,
     ): AdaptiveQualityProfile {
-        val severeMemory = memoryPressureLevel >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+        val severeMemory = memoryPressureLevel in
+            ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW..ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
         val severeThermal = thermalState == ThermalStateLabel.SEVERE ||
             (!thermalHeadroom.isNaN() && thermalHeadroom >= 0.95f)
         val moderateThermal = thermalState == ThermalStateLabel.MODERATE ||

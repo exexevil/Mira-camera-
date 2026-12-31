@@ -459,6 +459,26 @@ class MiraUnitTests {
     }
 
     @Test
+    fun `trim memory labels classify background callbacks before foreground pressure`() {
+        val expectedLabels = listOf(
+            5 to "RUNNING_MODERATE",
+            10 to "RUNNING_LOW",
+            15 to "RUNNING_CRITICAL",
+            20 to "UI_HIDDEN",
+            40 to "BACKGROUND",
+            60 to "MODERATE",
+            80 to "COMPLETE",
+        )
+        expectedLabels.forEach { (level, expectedLabel) ->
+            assertEquals(
+                "Unexpected trim-memory label for level $level",
+                expectedLabel,
+                ThermalAndMemoryMonitor.resolveTrimMemoryLabel(level),
+            )
+        }
+    }
+
+    @Test
     fun `doc quad validation accepts normal pages and rejects degenerate quads`() {
         val valid = DocQuad()
         assertTrue(valid.isValid())
