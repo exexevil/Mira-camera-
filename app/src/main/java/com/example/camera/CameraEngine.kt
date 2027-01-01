@@ -24,6 +24,7 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCase
 import androidx.camera.core.UseCaseGroup
 import androidx.camera.core.ViewPort
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
@@ -93,6 +94,24 @@ class CameraEngine(private val context: Context) {
 
     val currentCamera: Camera? get() = camera
 
+    /** Unbind only use cases owned by this engine; ProcessCameraProvider is shared process-wide. */
+    private fun unbindOwnedUseCases(provider: ProcessCameraProvider) {
+        val useCases = ArrayList<UseCase>(4)
+        preview?.let { useCases.add(it) }
+        imageCapture?.let { useCases.add(it) }
+        videoCapture?.let { useCases.add(it) }
+        imageAnalysis?.let { useCases.add(it) }
+        if (useCases.isNotEmpty()) {
+            runCatching { provider.unbind(*useCases.toTypedArray()) }
+                .onFailure { CrashDiagnostics.recordThrowable("CameraUnbind", it) }
+        }
+        preview = null
+        imageCapture = null
+        videoCapture = null
+        imageAnalysis = null
+        camera = null
+    }
+
     suspend fun ensureInitialized(): Boolean = withContext(Dispatchers.Main) {
         if (cameraProvider != null) return@withContext true
         val provider = try {
@@ -144,9 +163,7 @@ class CameraEngine(private val context: Context) {
         onError: (String) -> Unit,
     ) {
         val provider = cameraProvider ?: return
-        runCatching {
-            provider.unbindAll()
-        }
+        unbindOwnedUseCases(provider)
 
         val baseSelector = CameraSelector.Builder()
             .requireLensFacing(lensFacing)
@@ -291,7 +308,7 @@ class CameraEngine(private val context: Context) {
             // Safe fallback without extensions or analysis if vendor driver rejects combination
             CrashDiagnostics.recordThrowable("CameraBind", t)
             runCatching {
-                provider.unbindAll()
+                unbindOwnedUseCases(provider)
                 val safeCapture = ImageCapture.Builder()
                     .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                     .setResolutionSelector(resSelector)
@@ -299,6 +316,7 @@ class CameraEngine(private val context: Context) {
                     .setFlashMode(mapFlashMode(flashMode))
                     .build()
                 imageCapture = safeCapture
+                preview = previewUseCase
                 val fallback = provider.bindToLifecycle(
                     lifecycleOwner,
                     baseSelector,
@@ -689,8 +707,9 @@ class CameraEngine(private val context: Context) {
     fun release() {
         runCatching {
             activeRecording?.stop()
+            activeRecording = null
             imageAnalysis?.clearAnalyzer()
-            cameraProvider?.unbindAll()
+            cameraProvider?.let(::unbindOwnedUseCases)
         }
         analysisExecutor.shutdown()
     }

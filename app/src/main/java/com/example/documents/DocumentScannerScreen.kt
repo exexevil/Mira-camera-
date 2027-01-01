@@ -15,6 +15,7 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCase
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
@@ -76,6 +77,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -96,8 +98,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.CrashDiagnostics
 import com.example.core.PermissionsHelper
 import com.example.ui.theme.MiraAmber
 import com.example.ui.theme.MiraAmberBright
@@ -116,6 +121,7 @@ import com.example.ui.theme.MiraMotion
 import coil.compose.AsyncImage
 import java.io.File
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.hypot
 
@@ -132,6 +138,24 @@ fun DocumentScannerScreen(
     var showCameraMode by remember { mutableStateOf(state.pages.isEmpty()) }
     var hasCameraPerm by remember { mutableStateOf(PermissionsHelper.hasCameraPermission(context)) }
     var imageCaptureRef by remember { mutableStateOf<ImageCapture?>(null) }
+
+    // Permissions may change in Android Settings while this destination remains on the back stack.
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val granted = PermissionsHelper.hasCameraPermission(context)
+                hasCameraPerm = granted
+                if (!granted) imageCaptureRef = null
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Never keep a capture use case from a previous scanner preview instance.
+    LaunchedEffect(showCameraMode, hasCameraPerm) {
+        imageCaptureRef = null
+    }
 
     val cameraPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -353,7 +377,7 @@ fun DocumentScannerScreen(
                             .clip(CircleShape)
                             .border(3.dp, MiraAmberBright, CircleShape)
                             .clickable(
-                                enabled = hasCameraPerm && !state.isProcessing,
+                                enabled = hasCameraPerm && imageCaptureRef != null && !state.isProcessing,
                                 onClick = { triggerCapture() },
                             )
                             .padding(6.dp)
@@ -628,7 +652,7 @@ private fun ScannerCameraPreview(
     liveQuad: DocQuad,
     isQuadStable: Boolean,
     showQuadOverlay: Boolean,
-    onImageCaptureReady: (ImageCapture) -> Unit,
+    onImageCaptureReady: (ImageCapture?) -> Unit,
     onQuadDetected: (DocQuad) -> Unit,
 ) {
     val context = LocalContext.current
@@ -638,15 +662,26 @@ private fun ScannerCameraPreview(
             scaleType = PreviewView.ScaleType.FILL_CENTER
         }
     }
-    val executor = remember { Executors.newSingleThreadExecutor() }
-    val lastAnalyzeMs = remember { AtomicLong(0L) }
+    val latestOnImageCaptureReady = rememberUpdatedState(onImageCaptureReady)
+    val latestOnQuadDetected = rememberUpdatedState(onQuadDetected)
+    val executor = remember(lifecycleOwner) { Executors.newSingleThreadExecutor() }
+    val lastAnalyzeMs = remember(lifecycleOwner) { AtomicLong(0L) }
 
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, context, executor) {
+        // CameraX is process-wide. This scanner must unbind only its own use cases,
+        // never the Main Camera screen's independently lifecycle-bound session.
+        val disposed = AtomicBoolean(false)
+        var boundProvider: ProcessCameraProvider? = null
+        var boundUseCases: Array<UseCase> = emptyArray()
+        var analysisUseCase: ImageAnalysis? = null
+
         val future = ProcessCameraProvider.getInstance(context)
         val listener = Runnable {
-            runCatching {
+            if (disposed.get()) return@Runnable
+            try {
                 val provider = future.get()
-                provider.unbindAll()
+                if (disposed.get()) return@Runnable
+
                 val preview = Preview.Builder().build().also {
                     it.surfaceProvider = previewView.surfaceProvider
                 }
@@ -658,19 +693,34 @@ private fun ScannerCameraPreview(
                     .build()
                     .also { useCase ->
                         useCase.setAnalyzer(executor) { image ->
-                            val now = System.currentTimeMillis()
-                            if (now - lastAnalyzeMs.get() >= 380L) {
-                                lastAnalyzeMs.set(now)
-                                runCatching {
-                                    val bmp = image.toBitmap()
-                                    val q = DocumentProcessor.detectDocumentQuad(bmp)
-                                    if (!bmp.isRecycled) bmp.recycle()
-                                    onQuadDetected(q)
+                            try {
+                                val now = System.currentTimeMillis()
+                                if (now - lastAnalyzeMs.get() >= 380L) {
+                                    lastAnalyzeMs.set(now)
+                                    var bitmap: Bitmap? = null
+                                    try {
+                                        bitmap = image.toBitmap()
+                                        val quad = DocumentProcessor.detectDocumentQuad(bitmap)
+                                        ContextCompat.getMainExecutor(context).execute {
+                                            if (!disposed.get()) {
+                                                latestOnQuadDetected.value(quad)
+                                            }
+                                        }
+                                    } finally {
+                                        bitmap?.takeIf { !it.isRecycled }?.recycle()
+                                    }
                                 }
+                            } catch (t: Throwable) {
+                                CrashDiagnostics.recordThrowable("DocumentScannerAnalysis", t)
+                            } finally {
+                                image.close()
                             }
-                            image.close()
                         }
                     }
+
+                boundProvider = provider
+                boundUseCases = arrayOf(preview, capture, analysis)
+                analysisUseCase = analysis
                 provider.bindToLifecycle(
                     lifecycleOwner,
                     CameraSelector.DEFAULT_BACK_CAMERA,
@@ -678,12 +728,27 @@ private fun ScannerCameraPreview(
                     capture,
                     analysis,
                 )
-                onImageCaptureReady(capture)
+                if (!disposed.get()) {
+                    latestOnImageCaptureReady.value(capture)
+                }
+            } catch (t: Throwable) {
+                CrashDiagnostics.recordThrowable("DocumentScannerCameraBind", t)
+                if (!disposed.get()) {
+                    latestOnImageCaptureReady.value(null)
+                }
             }
         }
         future.addListener(listener, ContextCompat.getMainExecutor(context))
+
         onDispose {
-            runCatching { future.get().unbindAll() }
+            disposed.set(true)
+            latestOnImageCaptureReady.value(null)
+            analysisUseCase?.clearAnalyzer()
+            val provider = boundProvider
+            if (provider != null && boundUseCases.isNotEmpty()) {
+                runCatching { provider.unbind(*boundUseCases) }
+                    .onFailure { CrashDiagnostics.recordThrowable("DocumentScannerCameraRelease", it) }
+            }
             executor.shutdown()
         }
     }

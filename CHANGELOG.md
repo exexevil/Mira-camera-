@@ -1,3 +1,12 @@
+## 1.3.2 — Offline Permissions & Scanner Lifecycle Hardening
+
+- Remove transitive INTERNET and ACCESS_NETWORK_STATE permissions from the final merged Android manifest, preserving the offline-only runtime boundary.
+- Isolate the Document Scanner's CameraX cleanup to its own use cases instead of unbinding every camera session in the process.
+- Refresh scanner camera permission state on resume, clear stale capture references when the preview is recreated, and disable shutter capture until the new use case is bound.
+- Keep scanner callbacks current across recompositions and close every analysis frame and temporary bitmap on success or failure.
+- Make document preview rebuilding recover from processing errors and guarantee intermediate bitmap cleanup.
+- Bump Android version to 1.3.2 (versionCode 6) for update-compatible releases using the same signing key.
+
 ## 1.3.1 — Fully On-Device Runtime
 
 - Removed Google Photos API upload, OAuth/Morphe MicroG account integration, upload queue, background worker, related Gallery and Settings controls, and cloud status indicators.

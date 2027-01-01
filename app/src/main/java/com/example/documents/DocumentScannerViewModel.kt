@@ -406,25 +406,35 @@ class DocumentScannerViewModel(application: Application) : AndroidViewModel(appl
 
     private fun rebuildActivePage(updated: ScannedPageDraft) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isProcessing = true) }
-            val newPreview = withContext(Dispatchers.Default) {
-                val orig = DocumentProcessor.loadBitmapFromPath(updated.originalPath, maxDimension = 2200)
-                    ?: return@withContext updated.previewPath
-                try {
-                    renderDraftPreview(orig, updated.quad, updated.filter, updated.rotationDeg)
-                } finally {
-                    if (!orig.isRecycled) orig.recycle()
+            _uiState.update { it.copy(isProcessing = true, statusMessage = "Enhancing page…") }
+            try {
+                val newPreview = withContext(Dispatchers.Default) {
+                    val orig = DocumentProcessor.loadBitmapFromPath(updated.originalPath, maxDimension = 2200)
+                        ?: return@withContext updated.previewPath
+                    try {
+                        renderDraftPreview(orig, updated.quad, updated.filter, updated.rotationDeg)
+                    } finally {
+                        if (!orig.isRecycled) orig.recycle()
+                    }
                 }
-            }
-            _uiState.update { curr ->
-                val list = curr.pages.toMutableList()
-                val idx = list.indexOfFirst { it.id == updated.id }
-                if (idx >= 0) {
-                    val oldPreview = list[idx].previewPath
-                    list[idx] = updated.copy(previewPath = newPreview)
-                    if (oldPreview != newPreview) File(oldPreview).delete()
+                _uiState.update { curr ->
+                    val list = curr.pages.toMutableList()
+                    val idx = list.indexOfFirst { it.id == updated.id }
+                    if (idx >= 0) {
+                        val oldPreview = list[idx].previewPath
+                        list[idx] = updated.copy(previewPath = newPreview)
+                        if (oldPreview != newPreview) File(oldPreview).delete()
+                    }
+                    curr.copy(pages = list, isProcessing = false, statusMessage = null)
                 }
-                curr.copy(pages = list, isProcessing = false)
+            } catch (ce: CancellationException) {
+                _uiState.update { it.copy(isProcessing = false) }
+                throw ce
+            } catch (t: Exception) {
+                CrashDiagnostics.recordThrowable("DocumentPreviewRebuild", t)
+                _uiState.update {
+                    it.copy(isProcessing = false, statusMessage = "Could not update page preview")
+                }
             }
         }
     }
@@ -435,21 +445,34 @@ class DocumentScannerViewModel(application: Application) : AndroidViewModel(appl
         filter: DocFilter,
         rotationDeg: Int,
     ): String {
-        val warped = DocumentProcessor.warpPerspective(original, quad, maxOutputDimension = 2000)
-        val filtered = DocumentProcessor.applyDocumentFilter(warped, filter)
-        if (warped !== filtered && !warped.isRecycled) warped.recycle()
-        val rotated = DocumentProcessor.rotateBitmap(filtered, rotationDeg.toFloat())
-        if (filtered !== rotated && !filtered.isRecycled) filtered.recycle()
-        val path = saveBitmapToDraft(rotated, "prev")
-        if (!rotated.isRecycled) rotated.recycle()
-        return path
+        var warped: Bitmap? = null
+        var filtered: Bitmap? = null
+        var rotated: Bitmap? = null
+        try {
+            warped = DocumentProcessor.warpPerspective(original, quad, maxOutputDimension = 2000)
+            filtered = DocumentProcessor.applyDocumentFilter(warped, filter)
+            rotated = DocumentProcessor.rotateBitmap(filtered, rotationDeg.toFloat())
+            return saveBitmapToDraft(rotated, "prev")
+        } finally {
+            rotated?.takeIf { !it.isRecycled }?.recycle()
+            filtered?.takeIf { it !== rotated && !it.isRecycled }?.recycle()
+            warped?.takeIf { it !== filtered && it !== rotated && !it.isRecycled }?.recycle()
+        }
     }
 
     private fun saveBitmapToDraft(bitmap: Bitmap, prefix: String): String {
         val file = File(draftDir, "${prefix}_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}.jpg")
-        FileOutputStream(file).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
+        try {
+            FileOutputStream(file).use { out ->
+                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)) {
+                    "Could not encode document preview"
+                }
+            }
+            check(file.length() > 0L) { "Document preview file is empty" }
+            return file.absolutePath
+        } catch (t: Throwable) {
+            file.delete()
+            throw t
         }
-        return file.absolutePath
     }
 }
