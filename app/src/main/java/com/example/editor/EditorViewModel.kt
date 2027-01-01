@@ -243,7 +243,6 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 aiPortraitEnhance = if (analysis?.hasFaces == true) 0.70f else r.aiPortraitEnhance,
                 aiNatureEnhance = if (scene == SceneType.NATURE_LANDSCAPE) 0.72f else r.aiNatureEnhance,
                 aiArchitectureEnhance = if (scene == SceneType.ARCHITECTURE) 0.70f else r.aiArchitectureEnhance,
-                aiLowLightRecovery = if (scene == SceneType.NIGHT_LOW_LIGHT || analysis?.lighting?.isLowLight == true) 0.72f else r.aiLowLightRecovery,
             )
         }
         showToast("Applied AI ${scene.label}")
@@ -305,7 +304,14 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun applyAiLowLight() {
-        updateRecipe(pushHistory = true) { it.copy(aiLowLightRecovery = if (it.aiLowLightRecovery > 0.1f) 0f else 0.78f) }
+        if (!_uiState.value.settings.aiLowLightEnhancement) {
+            showToast("Enable Low-Light Recovery in Smart AI settings to use this manual tool")
+            return
+        }
+        updateRecipe(pushHistory = true) {
+            it.copy(aiLowLightRecovery = if (it.aiLowLightRecovery > 0.1f) 0f else 0.78f)
+        }
+        showToast("Manual Low-Light Recovery updated")
     }
 
     fun saveCustomPreset(name: String) {

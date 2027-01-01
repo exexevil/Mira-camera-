@@ -162,6 +162,14 @@ class MiraAIEngine {
         } else {
             applyFullResStripsSync(source, analysis, overrides)
         }
+        val nightAestheticApplied =
+            (analysis.lighting.isLowLight || analysis.sceneType == SceneType.NIGHT_LOW_LIGHT) &&
+                LowLightAestheticEngine.apply(
+                    bitmap = working,
+                    stats = analysis.lighting,
+                    protectPortraitSkin = analysis.hasFaces,
+                    strength = 0.78f,
+                )
         val elapsed = (SystemClock.elapsedRealtime() - startMs).coerceAtLeast(0L)
         AIScheduler.recordDirectDuration(
             taskName = if (canHoldFullFrame) "AI Full-Res Frame" else "AI Full-Res Strips",
@@ -176,7 +184,8 @@ class MiraAIEngine {
         val modeSuffix = if (canHoldFullFrame) "" else " • Strip"
         val output = AIEnhancementOutput(
             appliedScene = if (settings.sceneRecognition) analysis.sceneType else SceneType.GENERAL,
-            summary = buildSummaryLabel(analysis, blurApplied, settings.blemishCleanup && analysis.hasFaces) + modeSuffix,
+            summary = buildSummaryLabel(analysis, blurApplied, settings.blemishCleanup && analysis.hasFaces) +
+                (if (nightAestheticApplied) " • Night Aesthetic" else "") + modeSuffix,
             usedMaskMethod = analysis.maskMethod,
             blurApplied = blurApplied,
             blemishFacesCleaned = if (settings.blemishCleanup) analysis.faces.size else 0,
@@ -203,7 +212,7 @@ class MiraAIEngine {
         val sceneScale = overrides.autoEnhance
         val natureAmt = max(overrides.natureEnhance, if (analysis.sceneType == SceneType.NATURE_LANDSCAPE) sceneScale * 0.9f else 0f)
         val archAmt = max(overrides.architectureEnhance, if (analysis.sceneType == SceneType.ARCHITECTURE) sceneScale * 0.9f else 0f)
-        val lowLightAmt = max(overrides.lowLightRecovery, if (analysis.sceneType == SceneType.NIGHT_LOW_LIGHT) sceneScale * 0.9f else 0f)
+        val lowLightAmt = overrides.lowLightRecovery
         val foodOrObjAmt = max(
             overrides.petEnhance,
             if (analysis.sceneType in setOf(SceneType.FOOD, SceneType.PRODUCT_OBJECT, SceneType.INDOOR, SceneType.PET_ANIMAL)) sceneScale * 0.85f else 0f,
@@ -275,7 +284,7 @@ class MiraAIEngine {
             SceneEnhancementEngines.applyTonePlan(pixels, w, h, SceneEnhancementEngines.buildArchitecturePlan(analysis.lighting, archAmt))
         }
 
-        val lowLightAmt = max(overrides.lowLightRecovery, if (analysis.sceneType == SceneType.NIGHT_LOW_LIGHT) sceneScale * 0.9f else 0f)
+        val lowLightAmt = overrides.lowLightRecovery
         if (lowLightAmt > 0.02f) {
             SceneEnhancementEngines.applyTonePlan(pixels, w, h, SceneEnhancementEngines.buildLowLightPlan(analysis.lighting, lowLightAmt))
         }
@@ -358,7 +367,10 @@ class MiraAIEngine {
 
             return AIEditorOverrides(
                 autoEnhance = if (useScene) s * 0.5f else 0f,
-                autoLight = if (settings.autoLighting) s * 0.75f else 0f,
+                // Preserve night ambience; the Night Aesthetic pass handles low-light captures.
+                autoLight = if (settings.autoLighting) {
+                    s * 0.75f * if (analysis.lighting.isLowLight || analysis.sceneType == SceneType.NIGHT_LOW_LIGHT) 0.38f else 1f
+                } else 0f,
                 portraitEnhance = if (settings.faceEnhancement && analysis.hasFaces) s * 0.85f else 0f,
                 blemishCleanup = if (settings.blemishCleanup && analysis.hasFaces) (s * 0.48f).coerceAtMost(0.60f) else 0f,
                 preserveMarks = settings.preserveNaturalMarks,
@@ -368,7 +380,9 @@ class MiraAIEngine {
                 natureEnhance = if (useScene && settings.natureEnhancement && analysis.sceneType == SceneType.NATURE_LANDSCAPE) s * 0.85f else 0f,
                 architectureEnhance = if (useScene && settings.architectureEnhancement && analysis.sceneType == SceneType.ARCHITECTURE) s * 0.85f else 0f,
                 petEnhance = if (useScene && analysis.sceneType == SceneType.PET_ANIMAL) s * 0.7f else 0f,
-                lowLightRecovery = if (settings.lowLightEnhancement && (analysis.sceneType == SceneType.NIGHT_LOW_LIGHT || analysis.lighting.isLowLight)) s * 0.85f else 0f,
+                // Low-Light Recovery is intentionally excluded from automatic capture AI.
+                // It remains available through the Editor's explicit Low-Light action only.
+                lowLightRecovery = 0f,
             )
         }
 

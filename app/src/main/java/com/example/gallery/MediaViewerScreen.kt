@@ -376,6 +376,37 @@ fun MediaViewerScreen(
                         )
                     }
                 }
+            } else if (
+                currentEntry.version != null &&
+                !currentEntry.hasAiVersion &&
+                !currentEntry.isAiFailed &&
+                !currentMedia.isVideo
+            ) {
+                MiraGlassPanel(
+                    shape = RoundedCornerShape(50),
+                    backgroundColor = MiraGlassDark,
+                    borderColor = MiraAmber.copy(alpha = 0.5f),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "Original ready • AI starts only on request",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MiraTextSecondary,
+                        )
+                        TextButton(
+                            onClick = { viewModel.retryAiEnhancement(currentEntry) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.testTag("viewer_run_ai_button"),
+                        ) {
+                            Text("Run AI", color = MiraAmberBright, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
             } else if (currentEntry.isAiFailed) {
                 MiraGlassPanel(
                     shape = RoundedCornerShape(16.dp),

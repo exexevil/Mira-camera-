@@ -101,7 +101,7 @@ data class MiraSettings(
     val docPdfPageSize: String = "A4",
     val docSaveFolder: String = "Documents/MIRA",
     // MIRA Smart AI (100% On-Device Offline)
-    val aiMasterMode: AIStrengthMode = AIStrengthMode.NATURAL,
+    val aiMasterMode: AIStrengthMode = AIStrengthMode.OFF,
     val aiPerformanceMode: AIPerformanceMode = AIPerformanceMode.AUTO,
     val aiAutoLighting: Boolean = true,
     val aiSceneRecognition: Boolean = true,
@@ -333,7 +333,7 @@ class SettingsRepository(private val context: Context) {
         docDefaultFilter = p[Keys.DOC_DEFAULT_FILTER] ?: "MAGIC_COLOR",
         docPdfPageSize = p[Keys.DOC_PDF_PAGE_SIZE] ?: "A4",
         docSaveFolder = p[Keys.DOC_SAVE_FOLDER] ?: "Documents/MIRA",
-        aiMasterMode = enumOrDefault(p[Keys.AI_MASTER_MODE], AIStrengthMode.NATURAL),
+        aiMasterMode = enumOrDefault(p[Keys.AI_MASTER_MODE], AIStrengthMode.OFF),
         aiPerformanceMode = enumOrDefault(p[Keys.AI_PERFORMANCE_MODE], AIPerformanceMode.AUTO),
         aiAutoLighting = p[Keys.AI_AUTO_LIGHTING] ?: true,
         aiSceneRecognition = p[Keys.AI_SCENE_RECOGNITION] ?: true,

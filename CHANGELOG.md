@@ -4,6 +4,12 @@ All notable changes to **MIRA Camera** will be documented in this file.
 
 ## [Unreleased]
 
+### Manual Gallery AI and low-light aesthetics
+- Disable automatic post-capture AI processing; every MIRA photo is registered as an Original first and is processed only after the user presses Run AI in Gallery.
+- Add a per-photo Run AI / Retry AI action for managed MIRA captures, with duplicate-tap protection and visible pending/running states.
+- Add an adaptive on-device Night Aesthetic pass for low-light captures, preserving dark ambience, controlling highlights, applying restrained cool-shadow / warm-highlight grading and protecting detected skin tones.
+- Keep Low-Light Recovery out of automatic scene enhancement and the Gallery Run AI path; it remains an explicit manual MIRA Editor action.
+
 ### Gallery search and scrolling
 - Remove AI-generated scene/tag, OCR and quality-classification data from Gallery text search and remove AI-derived smart-search shortcuts; retain normal filename, folder, date and MIME-type search.
 - Keep camera AI capture processing, Editor AI tools, Gallery final-version pairing and viewer on-device tag details intact.

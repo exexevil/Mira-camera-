@@ -8,7 +8,6 @@ import androidx.lifecycle.viewModelScope
 import com.example.ai.AIStrengthMode
 import com.example.ai.LiveSceneHint
 import com.example.ai.PostCaptureAiQueue
-import com.example.ai.PostCaptureAiRequest
 import com.example.ai.SceneClassifier
 import com.example.ai.ThermalAndMemoryMonitor
 import com.example.core.AspectRatioOption
@@ -637,38 +636,17 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                     showToast("Saved • ${s.activeFilter.name}$statusSuffix")
                 }
 
-                // Immediately register original capture in Room BEFORE AI runs so it appears safely in Gallery
-                val aiSettings = s.settings.toAIProcessingSettings()
-                val aiEligible = !silent && aiSettings.masterMode != AIStrengthMode.OFF && s.mode != ShootingMode.VIDEO
+                // Register every MIRA capture immediately, but never start photo AI automatically.
+                // The Gallery's explicit Run AI action is the only post-capture processing entry point.
                 val captureId = PostCaptureAiQueue.registerOriginalCapture(
                     context = getApplication(),
                     originalUri = saved.uri,
                     captureTimeMillis = captureTimeMillis,
                     mimeType = if (s.imageFormat == ImageFormatOption.PNG) "image/png" else "image/jpeg",
-                    aiEligible = aiEligible,
-                    skipReason = when {
-                        silent -> "Burst capture"
-                        aiSettings.masterMode == AIStrengthMode.OFF -> "AI mode Off"
-                        else -> ""
-                    },
+                    aiEligible = false,
+                    skipReason = "Manual AI processing is available from Gallery",
                 )
-                if (aiEligible) {
-                    PostCaptureAiQueue.enqueue(
-                        context = getApplication(),
-                        request = PostCaptureAiRequest(
-                            captureId = captureId,
-                            originalUri = saved.uri,
-                            aiSettings = aiSettings,
-                            autoUseAiAsFinal = s.settings.autoUseAiAsFinal,
-                            jpegQuality = s.settings.jpegQuality,
-                            format = s.imageFormat,
-                            relativeFolder = s.settings.saveLocationFolder,
-                            preserveExif = s.settings.preserveExif,
-                            stripLocation = !s.settings.savePhotoLocation,
-                            captureTimeMillis = captureTimeMillis,
-                        ),
-                    )
-                } else if (s.settings.googlePhotosAutoUpload && s.settings.googlePhotosAccountConnected) {
+                if (s.settings.googlePhotosAutoUpload && s.settings.googlePhotosAccountConnected) {
                     val mime = if (s.imageFormat == ImageFormatOption.PNG) "image/png" else "image/jpeg"
                     runCatching {
                         val req = GooglePhotosUploadRepository.buildRequestFromUri(

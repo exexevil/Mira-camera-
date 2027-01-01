@@ -96,6 +96,7 @@ fun GalleryMediaTile(
     isFavourite: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onRunAi: (() -> Unit)? = null,
     uploadState: GooglePhotosUploadState? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -189,7 +190,7 @@ fun GalleryMediaTile(
             entry.isAiFailed -> {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
+                        .align(if (onRunAi != null) Alignment.BottomStart else Alignment.BottomEnd)
                         .padding(6.dp)
                         .clip(CircleShape)
                         .background(Color(0xCC2A0B0B))
@@ -227,6 +228,35 @@ fun GalleryMediaTile(
                         color = MiraAmberBright,
                     )
                 }
+            }
+        }
+
+        // The callback is supplied only for managed MIRA originals without an AI derivative.
+        if (!isSelected && onRunAi != null && !media.isVideo) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xE6171A20))
+                    .border(0.75.dp, MiraAmber.copy(alpha = 0.65f), RoundedCornerShape(50))
+                    .clickable(onClick = onRunAi)
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.AutoAwesome,
+                    contentDescription = null,
+                    tint = MiraAmberBright,
+                    modifier = Modifier.size(12.dp),
+                )
+                Text(
+                    text = if (entry.isAiFailed) "Retry AI" else "Run AI",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MiraAmberBright,
+                    maxLines = 1,
+                )
             }
         }
 

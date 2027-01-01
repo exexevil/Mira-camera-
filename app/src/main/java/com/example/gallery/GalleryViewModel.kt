@@ -643,6 +643,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun retryAiEnhancement(entry: LogicalMediaEntry) {
         val v = entry.version ?: return
+        if (entry.displayItem.isVideo || entry.isAiProcessing || entry.hasAiVersion) return
         val s = _uiState.value.settings
         val aiSettings = s.toAIProcessingSettings().let {
             if (it.masterMode == AIStrengthMode.OFF) it.copy(masterMode = AIStrengthMode.NATURAL) else it

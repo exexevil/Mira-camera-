@@ -14,14 +14,14 @@ internal fun AISettingsScreen(
     SettingsDetailScaffold(title = "Smart AI (On-Device)", onBack = onBack) {
         item {
             SettingsSection("VERSION WORKFLOW") {
-                CycleSettingRow("AI Processing Mode", settings.aiMasterMode.label) {
+                CycleSettingRow("Manual AI Strength", settings.aiMasterMode.label) {
                     val all = AIStrengthMode.entries
                     onUpdate { it.copy(aiMasterMode = all[(all.indexOf(settings.aiMasterMode) + 1) % all.size]) }
                 }
                 SettingsDivider()
                 ToggleSettingRow(
                     title = "Automatically use AI edits as Final",
-                    subtitle = "Shows AI-enhanced version by default in Gallery while always keeping the Original intact.",
+                    subtitle = "Applied only after you press Run AI on a MIRA capture in Gallery; the Original is always kept intact.",
                     checked = settings.autoUseAiAsFinal,
                 ) { v ->
                     onUpdate { it.copy(autoUseAiAsFinal = v) }
@@ -63,7 +63,11 @@ internal fun AISettingsScreen(
                     onUpdate { it.copy(aiArchitectureEnhancement = v) }
                 }
                 SettingsDivider()
-                ToggleSettingRow("Low-Light Enhancement", "Shadow recovery & chroma noise reduction", settings.aiLowLightEnhancement) { v ->
+                ToggleSettingRow(
+                    "Low-Light Recovery (Manual Only)",
+                    "Never runs automatically. Apply it explicitly with the Low-Light action in MIRA Editor.",
+                    settings.aiLowLightEnhancement,
+                ) { v ->
                     onUpdate { it.copy(aiLowLightEnhancement = v) }
                 }
             }

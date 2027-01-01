@@ -682,6 +682,15 @@ fun GalleryScreen(
                                         isSelected = isSelected,
                                         isFavourite = isFav,
                                         uploadState = uploadEntity?.stateEnum,
+                                        onRunAi = if (
+                                            !state.isSelectionMode &&
+                                            entry.version != null &&
+                                            !entry.displayItem.isVideo &&
+                                            !entry.hasAiVersion &&
+                                            !entry.isAiProcessing
+                                        ) {
+                                            { viewModel.retryAiEnhancement(entry) }
+                                        } else null,
                                         onClick = {
                                             if (state.isSelectionMode) {
                                                 viewModel.toggleSelection(entry.displayItem.uri)

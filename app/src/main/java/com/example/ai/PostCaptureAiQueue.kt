@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 data class PostCaptureAiRequest(
     val captureId: String,
@@ -50,23 +51,23 @@ data class AiQueueSnapshot(
 }
 
 /**
- * Single reliable, sequential, non-dropping post-capture AI enhancement queue.
+ * User-triggered, sequential post-capture AI enhancement queue.
  *
  * Guarantees:
- * - Every eligible saved original capture is registered in Room immediately as PENDING
- *   so it appears in Gallery BEFORE AI processing starts or finishes.
- * - Rapid captures are queued in FIFO order via an unbounded Channel; NO capture is skipped.
- * - Runs through [AIScheduler] at [AIPriority.P3_POST_CAPTURE_AI] so P0 capture saving
+ * - Captures are registered as Original in Room and remain visible in Gallery without AI work.
+ * - Requests enter this queue only after the user presses Run AI in Gallery.
+ * - Duplicate taps for the same capture are ignored while it is queued or running.
+ * - Work runs through [AIScheduler] at [AIPriority.P3_POST_CAPTURE_AI], so capture saving
  *   is never blocked and thermal/memory limits are respected.
- * - Original files are NEVER overwritten or deleted.
- * - When AI succeeds, links the AI derivative to the exact [captureId] and automatically
- *   selects AI_EDITED as Final only if [PostCaptureAiRequest.autoUseAiAsFinal] is true.
- * - When AI fails, Original remains intact and remains Final, recording the failure summary.
+ * - Original files are never overwritten or deleted.
+ * - The AI derivative is selected as Final only when [PostCaptureAiRequest.autoUseAiAsFinal] is true.
+ * - If processing fails, Original remains intact and remains Final.
  */
 object PostCaptureAiQueue {
     private val queueScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val channel = Channel<PostCaptureAiRequest>(Channel.UNLIMITED)
     private val aiEngine = MiraAIEngine()
+    private val queuedCaptureIds = ConcurrentHashMap.newKeySet<String>()
 
     @Volatile
     private var appContext: Context? = null
@@ -132,13 +133,54 @@ object PostCaptureAiQueue {
     }
 
     /**
-     * Enqueues a previously registered original capture for background AI processing.
-     * Never drops requests while another job is running.
+     * Enqueues a previously registered original capture only after an explicit Gallery action.
+     * Duplicate taps are ignored while the same capture is queued or running.
      */
     fun enqueue(context: Context, request: PostCaptureAiRequest) {
         ensureStarted(context)
-        _snapshot.update { it.copy(pendingCount = it.pendingCount + 1) }
-        channel.trySend(request)
+        if (!queuedCaptureIds.add(request.captureId)) return
+
+        queueScope.launch {
+            try {
+                val dao = MiraDatabase.getInstance(context.applicationContext).miraDao()
+                val existing = dao.getPhotoVersionById(request.captureId)
+                if (existing == null || !existing.aiEditedUri.isNullOrBlank()) {
+                    queuedCaptureIds.remove(request.captureId)
+                    return@launch
+                }
+
+                dao.updateAiStatus(request.captureId, AiProcessingStatus.PENDING.name)
+                _snapshot.update { it.copy(pendingCount = it.pendingCount + 1, lastError = null) }
+                val sent = channel.trySend(request)
+                if (sent.isFailure) {
+                    queuedCaptureIds.remove(request.captureId)
+                    dao.updateAiStatus(
+                        request.captureId,
+                        AiProcessingStatus.FAILED.name,
+                        "AI queue unavailable",
+                    )
+                    _snapshot.update {
+                        it.copy(
+                            pendingCount = (it.pendingCount - 1).coerceAtLeast(0),
+                            lastError = "AI queue unavailable",
+                        )
+                    }
+                }
+            } catch (ce: CancellationException) {
+                queuedCaptureIds.remove(request.captureId)
+                throw ce
+            } catch (t: Throwable) {
+                queuedCaptureIds.remove(request.captureId)
+                CrashDiagnostics.recordThrowable("PostCaptureAIQueue", t)
+                runCatching {
+                    MiraDatabase.getInstance(context.applicationContext).miraDao().updateAiStatus(
+                        request.captureId,
+                        AiProcessingStatus.FAILED.name,
+                        t.localizedMessage?.take(120) ?: "Unable to queue AI",
+                    )
+                }
+            }
+        }
     }
 
     private suspend fun processOne(context: Context, req: PostCaptureAiRequest) {
@@ -262,6 +304,8 @@ object PostCaptureAiQueue {
                 finalUri = req.originalUri,
                 fallbackMime = if (req.format == ImageFormatOption.PNG) "image/png" else "image/jpeg",
             )
+        } finally {
+            queuedCaptureIds.remove(req.captureId)
         }
     }
 
