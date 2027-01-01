@@ -565,30 +565,8 @@ abstract class MiraDatabase : RoomDatabase() {
 
         val MIGRATION_3_4: Migration = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL(
-                    """
-                    CREATE TABLE IF NOT EXISTS `google_photos_uploads` (
-                        `localUri` TEXT NOT NULL,
-                        `mimeType` TEXT NOT NULL,
-                        `displayName` TEXT NOT NULL,
-                        `sizeBytes` INTEGER NOT NULL,
-                        `captureId` TEXT,
-                        `versionType` TEXT NOT NULL,
-                        `state` TEXT NOT NULL,
-                        `retryCount` INTEGER NOT NULL,
-                        `nextRetryAtMs` INTEGER NOT NULL,
-                        `createdAtMs` INTEGER NOT NULL,
-                        `updatedAtMs` INTEGER NOT NULL,
-                        `remoteMediaItemId` TEXT,
-                        `errorMessage` TEXT NOT NULL,
-                        `userInitiated` INTEGER NOT NULL,
-                        PRIMARY KEY(`localUri`)
-                    )
-                    """.trimIndent()
-                )
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_google_photos_uploads_state` ON `google_photos_uploads` (`state`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_google_photos_uploads_captureId` ON `google_photos_uploads` (`captureId`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_google_photos_uploads_updatedAtMs` ON `google_photos_uploads` (`updatedAtMs`)")
+                // The old v4 release only added the now-retired cloud-upload table.
+                // Do not recreate it for v3 users; MIGRATION_4_5 safely drops it if present.
             }
         }
 
