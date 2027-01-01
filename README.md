@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/branding/readme-hero-banner.jpg" alt="MIRA Camera v1.3.0 — Privacy-First Android Computational Photography" width="100%" />
+<img src="docs/assets/branding/readme-hero-banner.jpg" alt="MIRA Camera v1.3.1 — Privacy-First Android Computational Photography" width="100%" />
 
 # MIRA Camera
 
@@ -27,7 +27,7 @@ A privacy-first, darkroom-inspired **Android computational photography workspace
   <img src="https://github.com/exexevil/Mira-camera-/actions/workflows/pages.yml/badge.svg" alt="Website Deployment" />
 </a>
 <a href="CHANGELOG.md">
-  <img src="https://img.shields.io/badge/Version-1.3.0-E8B059?style=flat-square" alt="Version 1.3.0" />
+  <img src="https://img.shields.io/badge/Version-1.3.1-E8B059?style=flat-square" alt="Version 1.3.1" />
 </a>
 <img src="https://img.shields.io/badge/Android-7.0+_(API_24+)-2B313B?style=flat-square" alt="Minimum SDK 24" />
 <img src="https://img.shields.io/badge/Privacy-On-device_·_No_Network-1F3A2F?style=flat-square" alt="Fully on-device; no app network access" />
@@ -80,7 +80,7 @@ The website and repository connect directly to **GitHub Releases** so users can 
 | **All Releases & Checksums** | [**GitHub Releases**](https://github.com/exexevil/Mira-camera-/releases) | Versioned APKs, release notes & SHA-256 verification |
 | **Workflow Artifacts (Fallback)** | [**GitHub Actions Runs**](https://github.com/exexevil/Mira-camera-/actions/workflows/android-debug.yml) | Downloading a raw zipped CI artifact from any branch/PR |
 
-> **Note:** After pushing `.github/workflows/android-debug.yml` to `main`/`master` (or pushing a `v*` tag), GitHub Actions automatically builds, verifies, tests, lints, and publishes `MIRA-Camera-latest.apk` and `MIRA-Camera-v1.3.0-debug.apk` to **Releases**.
+> **Note:** After pushing `.github/workflows/android-debug.yml` to `main`/`master` (or pushing a `v*` tag), GitHub Actions automatically builds, verifies, tests, lints, and publishes `MIRA-Camera-latest.apk` and `MIRA-Camera-v1.3.1-debug.apk` to **Releases**.
 
 ### Installing on Android (3 Steps)
 1. Tap [**`MIRA-Camera-latest.apk`**](https://github.com/exexevil/Mira-camera-/releases/latest/download/MIRA-Camera-latest.apk) directly from your Android browser (or the website's **Download APK** button).
