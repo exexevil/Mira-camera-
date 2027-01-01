@@ -1,3 +1,12 @@
+## 1.3.1 — Fully On-Device Runtime
+
+- Removed Google Photos API upload, OAuth/Morphe MicroG account integration, upload queue, background worker, related Gallery and Settings controls, and cloud status indicators.
+- Removed the app's `INTERNET` and `ACCESS_NETWORK_STATE` permissions and external Maps launcher. The app no longer declares app-level network access.
+- Disabled Android Auto Backup for MIRA app data; local photos, edits, documents, and databases remain stored on-device.
+- Restricted optional photo geotagging to the device GPS provider; removed network-based and fused location providers from MIRA's location lookup.
+- Added a Room 4→5 migration that drops only the legacy Google Photos upload-queue table while preserving local media and editing data.
+- Added a merged-manifest regression test to guard against accidental network-permission reintroduction.
+
 # Changelog
 
 All notable changes to **MIRA Camera** will be documented in this file.

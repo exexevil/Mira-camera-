@@ -120,5 +120,5 @@ To enable GitHub Pages on a fork or new repository:
 ## 7. Privacy & Verification Notes
 
 - **Zero `INTERNET` permission** is declared in `AndroidManifest.xml`; core photography, AI processing, editing, gallery, and document scanning run 100% offline.
-- Optional **Save Photo Location** defaults **OFF**, uses foreground-only Android `LocationManager` (`FUSED_PROVIDER` on API 31+, GPS, Network), and stores coordinates strictly inside local EXIF metadata.
+- Optional **Save Photo Location** defaults **OFF**, uses foreground-only Android `LocationManager` with the device GPS provider only (no network-based provider), and stores coordinates strictly inside local EXIF metadata.
 - Automated verification covers Gradle compilation, JVM unit tests, Robolectric tests, and Android Lint. **Physical-device testing** (including thermal & vendor HAL behavior on budget Android 13 phones like the realme C31) is **not** executed inside cloud CI environments.

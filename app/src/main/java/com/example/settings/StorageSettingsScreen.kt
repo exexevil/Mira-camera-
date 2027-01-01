@@ -7,7 +7,6 @@ import com.example.core.MiraSettings
 @Composable
 internal fun StorageSettingsScreen(
     settings: MiraSettings,
-    onOpenGooglePhotos: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     val trashSupport = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -23,15 +22,6 @@ internal fun StorageSettingsScreen(
                 InfoSettingRow("Documents Folder", settings.docSaveFolder)
                 SettingsDivider()
                 InfoSettingRow("Original Protection", "Originals never overwritten")
-            }
-        }
-        item {
-            SettingsSection("BACKUP") {
-                CycleSettingRow(
-                    title = "Google Photos Backup",
-                    value = if (settings.googlePhotosAutoUpload && settings.googlePhotosAccountConnected) "Auto ON" else "Open",
-                    onClick = onOpenGooglePhotos,
-                )
             }
         }
         item {

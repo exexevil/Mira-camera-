@@ -27,10 +27,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.CloudQueue
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -73,7 +69,6 @@ import coil.request.ImageRequest
 import com.example.ai.DuplicateGroup
 import com.example.core.PermissionsHelper
 import com.example.data.CustomAlbumEntity
-import com.example.data.GooglePhotosUploadState
 import com.example.ui.theme.MiraAmber
 import com.example.ui.theme.MiraAmberBright
 import com.example.ui.theme.MiraCardSurface
@@ -97,7 +92,6 @@ fun GalleryMediaTile(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onRunAi: (() -> Unit)? = null,
-    uploadState: GooglePhotosUploadState? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -274,49 +268,7 @@ fun GalleryMediaTile(
         }
 
         // Truthful Google Photos Direct Upload badge (shown ONLY when queued/uploading/uploaded/failed)
-        if (!isSelected && uploadState != null) {
-            val (badgeIcon, badgeTint, badgeDesc) = when (uploadState) {
-                GooglePhotosUploadState.UPLOADED -> Triple(
-                    Icons.Filled.CloudDone,
-                    Color(0xFF34D399),
-                    "Uploaded to Google Photos",
-                )
-                GooglePhotosUploadState.UPLOADING -> Triple(
-                    Icons.Filled.CloudUpload,
-                    MiraAmberBright,
-                    "Uploading to Google Photos",
-                )
-                GooglePhotosUploadState.WAITING,
-                GooglePhotosUploadState.PAUSED,
-                -> Triple(
-                    Icons.Filled.CloudQueue,
-                    MiraTextSecondary,
-                    if (uploadState == GooglePhotosUploadState.PAUSED) "Upload paused" else "Queued for Google Photos upload",
-                )
-                GooglePhotosUploadState.FAILED,
-                GooglePhotosUploadState.NEEDS_AUTH,
-                -> Triple(
-                    Icons.Filled.CloudOff,
-                    MiraRecordRed,
-                    "Google Photos upload needs attention",
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(6.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xBB0D0F14))
-                    .padding(3.dp),
-            ) {
-                Icon(
-                    imageVector = badgeIcon,
-                    contentDescription = badgeDesc,
-                    tint = badgeTint,
-                    modifier = Modifier.size(12.dp),
-                )
-            }
-        } else if (!isSelected && entry.qualityFlags.isNotEmpty() && !media.isVideo) {
+ else if (!isSelected && entry.qualityFlags.isNotEmpty() && !media.isVideo) {
             // Quality advisory dot (non-intrusive)
             Box(
                 modifier = Modifier

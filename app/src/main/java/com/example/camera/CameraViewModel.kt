@@ -22,12 +22,10 @@ import com.example.core.SettingsRepository
 import com.example.data.CustomFilterPresetEntity
 import com.example.data.MediaRepository
 import com.example.data.MiraDatabase
-import com.example.data.PhotoVersionType
 import com.example.filters.FilterCategory
 import com.example.filters.MiraFilter
 import com.example.filters.MiraFilterCatalog
 import com.example.filters.MiraFilterCatalog.toMiraFilter
-import com.example.photos.GooglePhotosUploadRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -515,30 +513,6 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                     event.savedUri?.let { savedVideoUri ->
                         showToast("Video saved to MIRA Gallery")
                         val currentSettings = s.settings
-                        if (currentSettings.googlePhotosAutoUpload && currentSettings.googlePhotosAccountConnected) {
-                            viewModelScope.launch {
-                                runCatching {
-                                    val req = GooglePhotosUploadRepository.buildRequestFromUri(
-                                        context = getApplication(),
-                                        uri = savedVideoUri,
-                                        fallbackMimeType = "video/mp4",
-                                        fallbackDisplayName = "MIRA_video.mp4",
-                                        versionType = PhotoVersionType.ORIGINAL,
-                                        userInitiated = false,
-                                    )
-                                    GooglePhotosUploadRepository.getInstance(getApplication()).enqueueNewCaptureIfEnabled(
-                                        context = getApplication(),
-                                        settings = currentSettings,
-                                        uri = savedVideoUri,
-                                        mimeType = req.mimeType,
-                                        displayName = req.displayName,
-                                        sizeBytes = req.sizeBytes,
-                                        captureId = null,
-                                        versionType = PhotoVersionType.ORIGINAL,
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -646,29 +620,6 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                     aiEligible = false,
                     skipReason = "Manual AI processing is available from Gallery",
                 )
-                if (s.settings.googlePhotosAutoUpload && s.settings.googlePhotosAccountConnected) {
-                    val mime = if (s.imageFormat == ImageFormatOption.PNG) "image/png" else "image/jpeg"
-                    runCatching {
-                        val req = GooglePhotosUploadRepository.buildRequestFromUri(
-                            context = getApplication(),
-                            uri = saved.uri,
-                            fallbackMimeType = mime,
-                            captureId = captureId,
-                            versionType = PhotoVersionType.ORIGINAL,
-                            userInitiated = false,
-                        )
-                        GooglePhotosUploadRepository.getInstance(getApplication()).enqueueNewCaptureIfEnabled(
-                            context = getApplication(),
-                            settings = s.settings,
-                            uri = saved.uri,
-                            mimeType = req.mimeType,
-                            displayName = req.displayName,
-                            sizeBytes = req.sizeBytes,
-                            captureId = captureId,
-                            versionType = PhotoVersionType.ORIGINAL,
-                        )
-                    }
-                }
             }.onFailure { err ->
                 _uiState.update {
                     it.copy(

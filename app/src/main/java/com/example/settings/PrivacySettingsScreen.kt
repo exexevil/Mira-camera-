@@ -38,7 +38,7 @@ internal fun PrivacySettingsScreen(
             SettingsSection("METADATA & LOCATION") {
                 ToggleSettingRow(
                     title = "Save Photo Location",
-                    subtitle = "Foreground-only GPS stored inside local EXIF tags. Shared only if you choose to upload or export.",
+                    subtitle = "GPS coordinates are stored only in the photo's local EXIF metadata; MIRA has no upload feature.",
                     checked = settings.savePhotoLocation,
                 ) { enable ->
                     if (!enable) {
@@ -61,15 +61,7 @@ internal fun PrivacySettingsScreen(
                     onUpdate { it.copy(stripLocationOnExport = v) }
                 }
                 SettingsDivider()
-                InfoSettingRow(
-                    "Cloud Uploads",
-                    if (settings.googlePhotosAutoUpload && settings.googlePhotosAccountConnected) {
-                        "Opt-in Direct Upload ON"
-                    } else {
-                        "Off by default (opt-in)"
-                    },
-                )
-            }
+                            }
         }
     }
 }

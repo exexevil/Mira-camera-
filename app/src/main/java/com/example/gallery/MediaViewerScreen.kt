@@ -46,10 +46,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.CloudQueue
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -112,7 +108,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.core.ExifMetadata
 import com.example.core.ImageExportHelper
-import com.example.data.GooglePhotosUploadState
 import com.example.data.PhotoVersionType
 import com.example.ui.theme.MiraAmber
 import com.example.ui.theme.MiraAmberBright
@@ -477,61 +472,6 @@ fun MediaViewerScreen(
                 )
             }
 
-            // Truthful Google Photos Direct Upload status pill (only when queued/uploading/uploaded/failed)
-            val currentUploadRecord = state.uploadStatesByUri[currentMedia.uri.toString()]
-            if (currentUploadRecord != null) {
-                val (statusLabel, statusTint, statusIcon) = when (currentUploadRecord.stateEnum) {
-                    GooglePhotosUploadState.WAITING -> Triple(
-                        "Queued for Google Photos upload",
-                        MiraTextSecondary,
-                        Icons.Filled.CloudQueue,
-                    )
-                    GooglePhotosUploadState.UPLOADING -> Triple(
-                        "Uploading to Google Photos…",
-                        MiraAmberBright,
-                        Icons.Filled.CloudUpload,
-                    )
-                    GooglePhotosUploadState.UPLOADED -> Triple(
-                        "Uploaded to Google Photos",
-                        Color(0xFF34D399),
-                        Icons.Filled.CloudDone,
-                    )
-                    GooglePhotosUploadState.PAUSED -> Triple(
-                        "Google Photos upload paused",
-                        MiraTextSecondary,
-                        Icons.Filled.CloudQueue,
-                    )
-                    GooglePhotosUploadState.FAILED -> Triple(
-                        currentUploadRecord.errorMessage.ifBlank { "Upload failed" },
-                        MiraRecordRed,
-                        Icons.Filled.CloudOff,
-                    )
-                    GooglePhotosUploadState.NEEDS_AUTH -> Triple(
-                        "Needs Google Photos authorization",
-                        MiraRecordRed,
-                        Icons.Filled.CloudOff,
-                    )
-                }
-                MiraGlassPanel(
-                    shape = RoundedCornerShape(50),
-                    backgroundColor = MiraGlassDark,
-                    borderColor = statusTint.copy(alpha = 0.45f),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(statusIcon, contentDescription = null, tint = statusTint, modifier = Modifier.size(14.dp))
-                        Text(
-                            text = statusLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = statusTint,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
 
             MiraGlassPanel(
                 shape = RoundedCornerShape(50),
@@ -567,25 +507,7 @@ fun MediaViewerScreen(
                         onClick = { viewModel.toggleFavourite(currentMedia.uri) },
                     )
                     val uploadState = currentUploadRecord?.stateEnum
-                    MiraGlassIconButton(
-                        icon = if (uploadState == GooglePhotosUploadState.UPLOADED) Icons.Filled.CloudDone else Icons.Filled.CloudUpload,
-                        contentDescription = if (uploadState == GooglePhotosUploadState.UPLOADED) {
-                            "Already uploaded to Google Photos"
-                        } else {
-                            "Upload to Google Photos"
-                        },
-                        tint = when (uploadState) {
-                            GooglePhotosUploadState.UPLOADED -> Color(0xFF34D399)
-                            GooglePhotosUploadState.FAILED, GooglePhotosUploadState.NEEDS_AUTH -> MiraRecordRed
-                            else -> MiraTextPrimary
-                        },
-                        containerColor = Color.Transparent,
-                        tag = "viewer_upload_button",
-                        onClick = {
-                            viewModel.requestUploadToGooglePhotos(listOf(currentEntry))
-                        },
-                    )
-                    MiraGlassIconButton(
+                                        MiraGlassIconButton(
                         icon = Icons.Filled.Share,
                         contentDescription = "Share media",
                         containerColor = Color.Transparent,
@@ -838,24 +760,7 @@ fun MediaViewerScreen(
                             ExifRow("GPS Timestamp", it)
                         }
                         Spacer(Modifier.height(4.dp))
-                        Button(
-                            onClick = {
-                                ImageExportHelper.openLocationInMaps(
-                                    context = context,
-                                    latitude = lat,
-                                    longitude = lon,
-                                    label = currentMedia.displayName,
-                                )
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MiraAmberBright,
-                                contentColor = MiraObsidian,
-                            ),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp),
-                        ) {
+                         {
                             Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text("Open Location in Maps", style = MaterialTheme.typography.labelLarge)

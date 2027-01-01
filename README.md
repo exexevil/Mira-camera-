@@ -30,7 +30,7 @@ A privacy-first, darkroom-inspired **Android computational photography workspace
   <img src="https://img.shields.io/badge/Version-1.3.0-E8B059?style=flat-square" alt="Version 1.3.0" />
 </a>
 <img src="https://img.shields.io/badge/Android-7.0+_(API_24+)-2B313B?style=flat-square" alt="Minimum SDK 24" />
-<img src="https://img.shields.io/badge/Privacy-Local_AI_·_Opt--in_Backup-1F3A2F?style=flat-square" alt="On-device AI with opt-in Google Photos backup" />
+<img src="https://img.shields.io/badge/Privacy-On-device_·_No_Network-1F3A2F?style=flat-square" alt="Fully on-device; no app network access" />
 
 <br />
 

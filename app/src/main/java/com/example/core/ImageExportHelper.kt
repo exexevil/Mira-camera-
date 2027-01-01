@@ -607,15 +607,6 @@ object ImageExportHelper {
         }
     }
 
-    fun openLocationInMaps(context: Context, latitude: Double, longitude: Double, label: String = "MIRA Photo"): Boolean {
-        val encodedLabel = Uri.encode(label)
-        val geoUri = Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude($encodedLabel)")
-        val intent = Intent(Intent.ACTION_VIEW, geoUri)
-        return runCatching {
-            context.startActivity(intent)
-            true
-        }.getOrDefault(false)
-    }
 
     fun shareMedia(context: Context, uri: Uri, isVideo: Boolean = false) {
         val intent = Intent(Intent.ACTION_SEND).apply {

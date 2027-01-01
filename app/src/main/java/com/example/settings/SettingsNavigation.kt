@@ -4,7 +4,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FilterVintage
@@ -85,15 +84,9 @@ enum class SettingsCategory(
     ),
     PRIVACY(
         title = "Privacy & Metadata",
-        subtitle = "Location GPS, EXIF preservation, upload consent",
+        subtitle = "Local GPS EXIF, metadata preservation & privacy",
         icon = Icons.Outlined.Lock,
-        keywords = "privacy location gps exif metadata strip cloud offline consent",
-    ),
-    GOOGLE_PHOTOS(
-        title = "Google Photos Backup",
-        subtitle = "Folder backup instructions & opt-in direct upload",
-        icon = Icons.Outlined.CloudUpload,
-        keywords = "google photos backup cloud upload direct api oauth folder wifi charging queue appendonly",
+        keywords = "privacy location gps exif metadata strip offline local-only",
     ),
     STORAGE(
         title = "Storage & Trash",

@@ -11,8 +11,6 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Optional foreground-only location for photo GPS EXIF tagging (never background) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -33,21 +31,8 @@
         android:maxSdkVersion="28" />
 
     <!-- Package visibility for opening saved photo coordinates in Maps and Google Photos app -->
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="geo" />
-        </intent>
-        <package android:name="com.google.android.apps.photos" />
-        <!-- Android 11+ package visibility for Morphe MicroG 8.x and legacy 7.x. -->
-        <package android:name="app.morphe.android.gms" />
-        <package android:name="app.revanced.android.gms" />
-    </queries>
-
     <application
-        android:allowBackup="true"
-        android:dataExtractionRules="@xml/data_extraction_rules"
-        android:fullBackupContent="@xml/backup_rules"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"

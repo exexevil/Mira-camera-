@@ -22,7 +22,6 @@ import com.example.data.AlbumMediaEntity
 import com.example.data.CustomAlbumEntity
 import com.example.data.DocumentEntity
 import com.example.data.FavouriteMediaEntity
-import com.example.data.GooglePhotosUploadEntity
 import com.example.data.MediaIndexMetaEntity
 import com.example.data.MediaIntelligenceEntity
 import com.example.data.MediaItem
@@ -31,8 +30,6 @@ import com.example.data.MiraDatabase
 import com.example.data.PhotoVersionEntity
 import com.example.data.PhotoVersionType
 import com.example.documents.DocumentProcessor
-import com.example.photos.GooglePhotosQueueSummary
-import com.example.photos.GooglePhotosUploadRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -82,8 +79,6 @@ data class GalleryUiState(
     val isScanningDuplicates: Boolean = false,
     val statusMessage: String? = null,
     val pendingIntentSender: IntentSender? = null,
-    val uploadStatesByUri: Map<String, GooglePhotosUploadEntity> = emptyMap(),
-    val uploadSummary: GooglePhotosQueueSummary = GooglePhotosQueueSummary(),
     val errorMessage: String? = null,
 ) {
     val combinedItems: List<MediaItem>
@@ -325,7 +320,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     private val repo = MediaRepository(application)
     private val dao = MiraDatabase.getInstance(application).miraDao()
     private val settingsRepo = SettingsRepository(application)
-    private val uploadRepo = GooglePhotosUploadRepository.getInstance(application)
 
     private val _uiState = MutableStateFlow(GalleryUiState())
     val uiState: StateFlow<GalleryUiState> = _uiState.asStateFlow()
@@ -371,15 +365,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 _uiState.update { it.copy(intelligenceMap = list.associateBy { e -> e.mediaUri }) }
             }
         }
-        viewModelScope.launch {
-            uploadRepo.observeUploadStatesByUri().collect { map ->
-                _uiState.update {
-                    it.copy(
-                        uploadStatesByUri = map,
-                        uploadSummary = GooglePhotosQueueSummary.from(map.values.toList()),
-                    )
-                }
-            }
         }
         viewModelScope.launch {
             settingsRepo.settingsFlow.collect { s ->
@@ -1020,105 +1005,4 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // ─── Google Photos Direct Upload ───
-
-    fun requestUploadToGooglePhotos(entries: List<LogicalMediaEntry>) {
-        if (entries.isEmpty()) return
-        if (!_uiState.value.settings.googlePhotosAccountConnected) {
-            _uiState.update {
-                it.copy(
-                    statusMessage = "Connect Morphe MicroG in Settings → Google Photos Backup, then retry the upload."
-                )
-            }
-            return
-        }
-        viewModelScope.launch {
-            enqueueResolvedEntries(entries, _uiState.value.settings)
-        }
-    }
-
-    private suspend fun enqueueResolvedEntries(
-        entries: List<LogicalMediaEntry>,
-        settings: MiraSettings,
-    ) {
-        val ctx = getApplication<Application>()
-        val requests = entries.map { entry ->
-            val media = entry.displayItem
-            val versionType = entry.finalVersionType
-            GooglePhotosUploadRepository.buildRequestFromUri(
-                context = ctx,
-                uri = media.uri,
-                fallbackMimeType = media.mimeType,
-                fallbackDisplayName = media.displayName,
-                fallbackSizeBytes = media.sizeBytes,
-                captureId = entry.version?.captureId,
-                versionType = versionType,
-                userInitiated = true,
-            )
-        }
-        val result = uploadRepo.enqueueItems(requests)
-        if (result.queuedCount > 0) {
-            uploadRepo.scheduleUploadWork(ctx, settings)
-        }
-        val summary = buildString {
-            when {
-                result.queuedCount > 0 -> {
-                    append("Queued ${result.queuedCount} item(s) for Google Photos")
-                    if (settings.googlePhotosWifiOnly) append(" (Wi-Fi)")
-                }
-                result.skippedAlreadyUploaded > 0 -> append("Already uploaded to Google Photos")
-                result.skippedAlreadyQueued > 0 -> append("Already queued for upload")
-                result.rejectedUnsupported.isNotEmpty() -> append(result.rejectedUnsupported.first())
-                else -> append("Nothing to upload")
-            }
-            if (result.queuedCount > 0 && result.skippedAlreadyUploaded > 0) {
-                append(" • ${result.skippedAlreadyUploaded} already uploaded")
-            }
-            if (result.queuedCount > 0 && result.rejectedUnsupported.isNotEmpty()) {
-                append(" • ${result.rejectedUnsupported.size} unsupported")
-            }
-        }
-        _uiState.update {
-            it.copy(
-                statusMessage = summary,
-                selectedUris = emptySet(),
-                isSelectionMode = false,
-            )
-        }
-    }
-
-    fun clearMessage() {
-        _uiState.update { it.copy(statusMessage = null) }
-    }
-
-    companion object {
-        private const val INITIAL_PAGE_SIZE = 240
-        private const val PAGE_INCREMENT = 240
-        private const val MAX_INDEX_BATCH = 160
-        private const val META_MS_VERSION = "mediastore_version"
-        private const val META_MS_GENERATION = "mediastore_generation"
-    }
-}
-
-private fun groupEntriesByDate(items: List<LogicalMediaEntry>): List<DateGroup> {
-    if (items.isEmpty()) return emptyList()
-    val calNow = Calendar.getInstance()
-    val todayYear = calNow.get(Calendar.YEAR)
-    val todayDay = calNow.get(Calendar.DAY_OF_YEAR)
-    val monthFmt = SimpleDateFormat("MMMM yyyy", Locale.US)
-
-    val map = LinkedHashMap<String, MutableList<LogicalMediaEntry>>()
-    items.forEach { entry ->
-        val ts = entry.displayItem.dateAddedSec * 1000L
-        val itemCal = Calendar.getInstance().apply { timeInMillis = ts }
-        val y = itemCal.get(Calendar.YEAR)
-        val d = itemCal.get(Calendar.DAY_OF_YEAR)
-        val header = when {
-            y == todayYear && d == todayDay -> "Today"
-            y == todayYear && d == todayDay - 1 -> "Yesterday"
-            else -> monthFmt.format(Date(ts))
-        }
-        map.getOrPut(header) { mutableListOf() }.add(entry)
-    }
-    return map.map { DateGroup(it.key, it.value) }
 }

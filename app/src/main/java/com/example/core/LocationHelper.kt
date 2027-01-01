@@ -71,12 +71,7 @@ object LocationHelper {
         val now = System.currentTimeMillis()
 
         // 1. Check cached last-known fixes first for zero-latency shutter response
-        val providers = buildList {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(LocationManager.FUSED_PROVIDER)
-            add(LocationManager.GPS_PROVIDER)
-            add(LocationManager.NETWORK_PROVIDER)
-            add(LocationManager.PASSIVE_PROVIDER)
-        }
+        val providers = listOf(LocationManager.GPS_PROVIDER)
 
         val bestCached = providers.mapNotNull { p ->
             runCatching {
@@ -101,14 +96,11 @@ object LocationHelper {
 
         // 2. On Android 11+ (API 30+), try a quick single-shot current fix within timeout
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val activeProvider = when {
+            val activeProvider = if (
                 PermissionsHelper.hasFineLocationPermission(context) &&
-                    runCatching { manager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false) ->
-                    LocationManager.GPS_PROVIDER
-                runCatching { manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false) ->
-                    LocationManager.NETWORK_PROVIDER
-                else -> null
-            } ?: return null
+                runCatching { manager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)
+            ) LocationManager.GPS_PROVIDER else null
+            if (activeProvider == null) return null
 
             return withTimeoutOrNull(timeoutMs) {
                 suspendCancellableCoroutine<Location?> { cont ->
@@ -141,10 +133,6 @@ object LocationHelper {
 
     private fun isAnyProviderEnabled(manager: LocationManager): Boolean {
         val gps = runCatching { manager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)
-        val net = runCatching { manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false)
-        val fused = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            runCatching { manager.isProviderEnabled(LocationManager.FUSED_PROVIDER) }.getOrDefault(false)
-        } else false
-        return gps || net || fused
+        return gps
     }
 }
