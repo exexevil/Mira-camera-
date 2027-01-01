@@ -506,7 +506,6 @@ fun MediaViewerScreen(
                         tag = "viewer_fav_button",
                         onClick = { viewModel.toggleFavourite(currentMedia.uri) },
                     )
-                    val uploadState = currentUploadRecord?.stateEnum
                                         MiraGlassIconButton(
                         icon = Icons.Filled.Share,
                         contentDescription = "Share media",
