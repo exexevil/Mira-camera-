@@ -60,8 +60,7 @@ internal fun PrivacySettingsScreen(
                 ToggleSettingRow("Strip Location on Export", "Remove GPS tags when saving edited copies", settings.stripLocationOnExport) { v ->
                     onUpdate { it.copy(stripLocationOnExport = v) }
                 }
-                SettingsDivider()
-                            }
+            }
         }
     }
 }

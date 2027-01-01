@@ -510,9 +510,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                             errorMessage = event.error,
                         )
                     }
-                    event.savedUri?.let { savedVideoUri ->
+                    event.savedUri?.let {
                         showToast("Video saved to MIRA Gallery")
-                        val currentSettings = s.settings
                     }
                 }
             }

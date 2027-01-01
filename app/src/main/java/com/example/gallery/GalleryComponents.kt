@@ -266,7 +266,7 @@ fun GalleryMediaTile(
                     .size(14.dp),
             )
         }
- else if (!isSelected && entry.qualityFlags.isNotEmpty() && !media.isVideo) {
+        if (!isSelected && entry.qualityFlags.isNotEmpty() && !media.isVideo) {
             // Quality advisory dot (non-intrusive)
             Box(
                 modifier = Modifier
