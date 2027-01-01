@@ -52,7 +52,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -758,12 +757,7 @@ fun MediaViewerScreen(
                         exifData.gpsTimestamp?.let {
                             ExifRow("GPS Timestamp", it)
                         }
-                        Spacer(Modifier.height(4.dp))
-                         {
-                            Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Open Location in Maps", style = MaterialTheme.typography.labelLarge)
-                        }
+
                     } else {
                         ExifRow("Location GPS", "Not saved")
                     }

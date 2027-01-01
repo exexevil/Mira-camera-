@@ -365,7 +365,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 _uiState.update { it.copy(intelligenceMap = list.associateBy { e -> e.mediaUri }) }
             }
         }
-        }
         viewModelScope.launch {
             settingsRepo.settingsFlow.collect { s ->
                 val savedSort = runCatching { GallerySortOrder.valueOf(s.galleryDefaultSort) }
@@ -1004,5 +1003,38 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             }
         }
     }
+    fun clearMessage() {
+        _uiState.update { it.copy(statusMessage = null) }
+    }
 
+    companion object {
+        private const val INITIAL_PAGE_SIZE = 240
+        private const val PAGE_INCREMENT = 240
+        private const val MAX_INDEX_BATCH = 160
+        private const val META_MS_VERSION = "mediastore_version"
+        private const val META_MS_GENERATION = "mediastore_generation"
+    }
+}
+
+private fun groupEntriesByDate(items: List<LogicalMediaEntry>): List<DateGroup> {
+    if (items.isEmpty()) return emptyList()
+    val calNow = Calendar.getInstance()
+    val todayYear = calNow.get(Calendar.YEAR)
+    val todayDay = calNow.get(Calendar.DAY_OF_YEAR)
+    val monthFmt = SimpleDateFormat("MMMM yyyy", Locale.US)
+
+    val map = LinkedHashMap<String, MutableList<LogicalMediaEntry>>()
+    items.forEach { entry ->
+        val ts = entry.displayItem.dateAddedSec * 1000L
+        val itemCal = Calendar.getInstance().apply { timeInMillis = ts }
+        val y = itemCal.get(Calendar.YEAR)
+        val d = itemCal.get(Calendar.DAY_OF_YEAR)
+        val header = when {
+            y == todayYear && d == todayDay -> "Today"
+            y == todayYear && d == todayDay - 1 -> "Yesterday"
+            else -> monthFmt.format(Date(ts))
+        }
+        map.getOrPut(header) { mutableListOf() }.add(entry)
+    }
+    return map.map { DateGroup(it.key, it.value) }
 }

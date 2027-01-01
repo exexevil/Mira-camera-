@@ -14,7 +14,7 @@ concurrency:
 
 env:
   APP_NAME: "MIRA Camera"
-  APP_VERSION: "1.3.0"
+  APP_VERSION: "1.3.1"
   BUILD_TYPE: "Debug"
 
 jobs:
@@ -171,6 +171,7 @@ jobs:
           name: MIRA-Camera-Debug-APK-${{ github.run_number }}
           path: |
             dist/MIRA-Camera-latest.apk
+            dist/MIRA-Camera-v${APP_VERSION}-debug.apk
             dist/BUILD_INFO.txt
           if-no-files-found: error
           retention-days: 14
