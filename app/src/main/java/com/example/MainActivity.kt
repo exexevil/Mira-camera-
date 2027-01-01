@@ -9,7 +9,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.navigation.NavType
-import androidx.work.WorkManager
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -60,9 +59,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-
-        // Cancel legacy cloud-upload jobs left by pre-offline versions; no upload worker remains.
-        WorkManager.getInstance(this).cancelUniqueWork("mira_google_photos_direct_upload")
         enableEdgeToEdge()
 
         // Initialize thermal, battery-saver, and memory pressure monitoring
