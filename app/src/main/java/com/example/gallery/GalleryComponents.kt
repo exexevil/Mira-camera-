@@ -266,8 +266,6 @@ fun GalleryMediaTile(
                     .size(14.dp),
             )
         }
-
-        // Truthful Google Photos Direct Upload badge (shown ONLY when queued/uploading/uploaded/failed)
  else if (!isSelected && entry.qualityFlags.isNotEmpty() && !media.isVideo) {
             // Quality advisory dot (non-intrusive)
             Box(

@@ -30,7 +30,6 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
-    <!-- Package visibility for opening saved photo coordinates in Maps and Google Photos app -->
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
